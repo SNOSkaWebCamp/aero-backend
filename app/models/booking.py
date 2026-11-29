@@ -18,6 +18,9 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.db import Base
+from app.models.user import User
+from app.models.equipment import Equipment
+
 
 class Booking(Base):
     __tablename__ = "bookings"
