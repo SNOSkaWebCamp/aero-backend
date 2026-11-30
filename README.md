@@ -1,0 +1,27 @@
+# AERO Backend
+
+FastAPI и PostgreSQL для маркетплейса аренды оборудования. Начальная миграция создаёт таблицы и добавляет роли `renter` и `owner`.
+
+## Запуск через Docker Compose
+
+1. Скопируйте `.env.example` в `.env`.
+2. Задайте случайный `SECRET_KEY` в `.env`. Ключ можно сгенерировать командой `python3 -c 'import secrets; print(secrets.token_hex(32))'`.
+3. Запустите `docker compose up --build`. Сервис API применит миграции после запуска PostgreSQL.
+
+[Документация API](http://127.0.0.1:8000/docs) · [Проверка готовности](http://127.0.0.1:8000/health)
+
+## Авторизация
+
+- `POST /auth/register` принимает `email`, `name`, `password` (8–128 символов) и `role` (`renter` или `owner`).
+- `POST /auth/login` принимает `email` и `password` и возвращает Bearer-токен.
+- `GET /auth/me` принимает заголовок `Authorization: Bearer <токен>` и возвращает профиль с ролью.
+
+## Тесты
+
+После `uv sync --locked` запустите `uv run --locked pytest` для unit-тестов. Для интеграционных тестов укажите `TEST_DATABASE_URL` для PostgreSQL с применёнными миграциями. Тестовые записи откатываются после каждого теста.
+
+С настройками из `.env.example` интеграционные тесты можно запустить в Compose:
+
+```sh
+docker compose exec -e TEST_DATABASE_URL=postgresql+psycopg://rent:rent@db:5432/rent api python -m pytest
+```

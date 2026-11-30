@@ -1,5 +1,5 @@
-import uuid
-from typing import Callable
+from collections.abc import Callable
+from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -14,28 +14,22 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: Annotated[Session, Depends(get_db)],
 ) -> User:
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Требуется авторизация",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
-    subject = decode_access_token(credentials.credentials)
-    if not subject:
+    user_id = decode_access_token(credentials.credentials)
+    if user_id is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Недействительный или просроченный токен",
-        )
-
-    try:
-        user_id = uuid.UUID(subject)
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Некорректный идентификатор пользователя в токене",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     user = db.scalar(
@@ -45,13 +39,14 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Пользователь не найден",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return user
 
 
 def require_roles(*allowed_roles: str) -> Callable[[User], User]:
-    def role_checker(current_user: User = Depends(get_current_user)) -> User:
+    def role_checker(current_user: Annotated[User, Depends(get_current_user)]) -> User:
         if current_user.role.role_name not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
