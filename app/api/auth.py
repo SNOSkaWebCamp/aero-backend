@@ -48,7 +48,8 @@ def register(data: UserRegister, db: Annotated[Session, Depends(get_db)]) -> Use
             ) from error
         raise
     db.refresh(user)
-    return user
+    user.role = role
+
 
 
 @router.post("/login", response_model=TokenResponse)
