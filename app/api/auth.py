@@ -37,7 +37,7 @@ def register(data: UserRegister, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     user.role = role
-    return user
+
 
 
 @router.post("/login", response_model=TokenResponse)
