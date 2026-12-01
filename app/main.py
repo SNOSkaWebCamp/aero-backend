@@ -1,1 +1,1 @@
-# Модуль для запуска приложения
+from app.api import availability
