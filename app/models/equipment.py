@@ -17,20 +17,14 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
+from app.models.category import Category
 
 if TYPE_CHECKING:
     from app.models.booking import Booking
     from app.models.user import User
 
 
-class Category(Base):
-    __tablename__ = "categories"
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    name: Mapped[str] = mapped_column(String(100))
-    slug: Mapped[str] = mapped_column(String(100), unique=True)
-
-    equipment: Mapped[list["Equipment"]] = relationship(back_populates="category")
+__all__ = ["Category", "Equipment"]
 
 
 class Equipment(Base):
@@ -42,7 +36,9 @@ class Equipment(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
-    category_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("categories.id"), index=True)
+    category_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("categories.id"), index=True
+    )
     title: Mapped[str] = mapped_column(String(255))
     description: Mapped[str] = mapped_column(Text)
     price_per_day: Mapped[Decimal] = mapped_column(Numeric(10, 2))

@@ -1,25 +1,33 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
+
 from sqlalchemy import (
-    String,
-    Integer,
-    Numeric,
+    UUID,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
-    CheckConstraint,
     Index,
+    Integer,
+    Numeric,
+    String,
     func,
-    Text,
-    UUID,
-    text
+    text,
 )
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.core.db import Base
-from app.models.user import User
-from app.models.equipment import Equipment
+from app.models.history import BookingStatusHistory
+
+if TYPE_CHECKING:
+    from app.models.equipment import Equipment
+    from app.models.user import User
+
+
+__all__ = ["Booking", "BookingStatusHistory"]
 
 
 class Booking(Base):
@@ -37,7 +45,9 @@ class Booking(Base):
         Index("ix_bookings_renter_status", "renter_id", "status"),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
     equipment_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("equipment.id"), nullable=False
     )
@@ -50,15 +60,22 @@ class Booking(Base):
     price_per_day: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     total_price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     deposit_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
-    deposit_status: Mapped[str] = mapped_column(String(20), nullable=False, default="none")
+    deposit_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="none"
+    )
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="sent")
     cancel_reason: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
     equipment: Mapped["Equipment"] = relationship(back_populates="bookings")
@@ -66,23 +83,3 @@ class Booking(Base):
     status_history: Mapped[list["BookingStatusHistory"]] = relationship(
         back_populates="booking", order_by="BookingStatusHistory.created_at"
     )
-
-
-class BookingStatusHistory(Base):
-    __tablename__ = "booking_status_history"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    booking_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("bookings.id", ondelete="CASCADE"), nullable=False
-    )
-    from_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    to_status: Mapped[str] = mapped_column(String(20), nullable=False)
-    changed_by: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
-    )
-    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    booking: Mapped["Booking"] = relationship(back_populates="status_history")
-    actor: Mapped["User | None"] = relationship(foreign_keys=[changed_by])
