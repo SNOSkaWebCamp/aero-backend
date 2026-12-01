@@ -7,6 +7,9 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 MAX_BOOKING_DAYS = 14
 
+class BusyRange(BaseModel):
+    start_date: date
+    end_date: date
 
 class BookingCreate(BaseModel):
     equipment_id: uuid.UUID
