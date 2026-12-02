@@ -4,7 +4,10 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-
+from app.api.bookings import router as bookings_router
+from app.api.equipment import router as equipment_router
+app.include_router(equipment_router)
+app.include_router(bookings_router)
 from app.api.auth import router as auth_router
 from app.core.db import get_db
 
