@@ -2,39 +2,40 @@ services:
   db:
     image: postgres:16
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-demopassword123}
+      POSTGRES_DB: ${POSTGRES_DB:-rent}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-owner} -d ${POSTGRES_DB:-rent}"]
       interval: 3s
       timeout: 3s
       retries: 10
 
-  api:
-    build: .
-    env_file: .env
+  backend:
+    build: ./backend            # 👈 Указываем путь к папке бэка
+    env_file: ./backend/.env    # 👈 Берем env из папки бэка
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "8000:8000"
     volumes:
-      - .:/code
-      - /code/.venv
-    command:
-      - sh
-      - -c
-      - alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
-      interval: 5s
-      timeout: 4s
-      retries: 10
+      - ./backend:/code         # Для hot-reload (если используете uvicorn --reload)
+    command: sh -c "uv run alembic upgrade head && exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  frontend:
+    build: ./frontend           # 👈 Указываем путь к папке фронта
+    ports:
+      - "5173:5173"             # Порт Vite
+    volumes:
+      - ./frontend:/app         # Монтируем код для hot-reload
+      - /app/node_modules       # Защищаем node_modules внутри контейнера от перезаписи
+    depends_on:
+      - backend
 
 volumes:
   pgdata:

@@ -12,7 +12,7 @@ export default defineConfig(async ({ command, mode, isPreview }): Promise<UserCo
     server: {
       proxy: demo ? undefined : {
         '/api': {
-          target: 'http://localhost:8000',
+          target: 'http://backend:8000',
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api(?=\/|$)/, ''),
         },
