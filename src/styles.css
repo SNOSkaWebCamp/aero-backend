@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@keyframes catalog-skeleton-in {
+  from { visibility: hidden; opacity: 0; }
+  to { visibility: visible; opacity: 1; }
+}
+
+:root {
+  --background: #fff;
+  --foreground: #111827;
+  --primary: #d1003c;
+  --primary-foreground: #fff;
+  --primary-hover: #b80035;
+  --destructive: #a60030;
+  --accent: #ffe0ec;
+  --accent-hover: #ffcddd;
+  --accent-border: #f2a0ba;
+  --hero: #ffe9f2;
+  --muted: #f4f2ff;
+  --muted-foreground: #6b7280;
+  --border: #e5e5e5;
+  --input: var(--border);
+  --ring: #251886;
+  --navy: #13085b;
+  --radius: 10px;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', Inter, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-destructive: var(--destructive);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-border: var(--accent-border);
+  --color-hero: var(--hero);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-navy: var(--navy);
+  --radius-control: var(--radius);
+}
+
+@layer base {
+  body {
+    @apply min-w-80 bg-background font-sans text-foreground;
+  }
+
+  #root {
+    @apply flex min-h-dvh flex-col;
+  }
+
+  a {
+    @apply text-destructive underline underline-offset-2;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-[3px] outline-ring;
+  }
+}
