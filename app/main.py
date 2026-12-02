@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.api.bookings import router as bookings_router
 from app.api.equipment import router as equipment_router
+app = FastAPI(title="AERO API")
 app.include_router(equipment_router)
 app.include_router(bookings_router)
 from app.api.auth import router as auth_router
