@@ -49,6 +49,7 @@ def register(data: UserRegister, db: Annotated[Session, Depends(get_db)]) -> Use
         raise
     db.refresh(user)
     user.role = role
+    return user
 
 
 

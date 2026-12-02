@@ -54,7 +54,7 @@ def upgrade() -> None:
             "category_id", sa.Uuid(), sa.ForeignKey("categories.id"), nullable=False
         ),
         sa.Column("title", sa.String(255), nullable=False),
-        sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("description", sa.Text(), nullable=True),
         sa.Column("price_per_day", sa.Numeric(10, 2), nullable=False),
         sa.Column("deposit", sa.Numeric(10, 2), nullable=False),
         sa.Column("is_active", sa.Boolean(), server_default=sa.true(), nullable=False),

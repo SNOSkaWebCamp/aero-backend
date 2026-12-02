@@ -7,13 +7,13 @@ from pydantic import BaseModel, ConfigDict, Field
 class CategoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: int
+    id: uuid.UUID
     name: str
     slug: str
 
 
 class EquipmentCreate(BaseModel):
-    category_id: int
+    category_id: uuid.UUID
     title: str = Field(min_length=1, max_length=255)
     description: str | None = None
     price_per_day: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
@@ -21,7 +21,7 @@ class EquipmentCreate(BaseModel):
 
 
 class EquipmentUpdate(BaseModel):
-    category_id: int | None = None
+    category_id: uuid.UUID | None=None
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     price_per_day: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
