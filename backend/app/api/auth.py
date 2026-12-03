@@ -1,71 +1,100 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import (
+    clear_session_cookie,
+    get_current_user,
+    require_frontend_request,
+)
+from app.core.config import settings
 from app.core.db import get_db
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    SESSION_COOKIE,
+    create_access_token,
+    hash_password,
+    verify_password,
+)
+from app.models.auth_challenge import AuthChallenge
 from app.models.roles import Role
 from app.models.user import User
-from app.schemas.user import TokenResponse, UserLogin, UserRead, UserRegister
+from app.schemas.user import (
+    AuthChallengeRead,
+    AuthChallengeRequest,
+    AuthVerify,
+    UserLogin,
+    UserRead,
+    UserRegister,
+)
+from app.services import email_auth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-EMAIL_TAKEN = "Пользователь с таким email уже существует"
+Db = Annotated[Session, Depends(get_db)]
 
 
-@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-def register(data: UserRegister, db: Annotated[Session, Depends(get_db)]) -> User:
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+@router.post("/register", status_code=status.HTTP_202_ACCEPTED)
+def register(data: UserRegister, request: Request, db: Db) -> AuthChallengeRead:
     if db.scalar(select(User.id).where(User.email == data.email)) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=EMAIL_TAKEN,
-        )
-
+        raise HTTPException(status.HTTP_409_CONFLICT, email_auth.EMAIL_TAKEN)
     role = db.scalar(select(Role).where(Role.role_name == data.role))
-    if not role:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Указанная роль не найдена",
-        )
-
-    user = User(
+    if role is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Указанная роль не найдена")
+    challenge = AuthChallenge(
         email=data.email,
-        password_hash=hash_password(data.password),
+        purpose="register",
         name=data.name,
-        role=role,
+        password_hash=hash_password(data.password),
+        role_id=role.role_id,
     )
-    db.add(user)
-    try:
-        db.commit()
-    except IntegrityError as error:
-        db.rollback()
-        if db.scalar(select(User.id).where(User.email == data.email)) is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail=EMAIL_TAKEN
-            ) from error
-        raise
-    db.refresh(user)
-    user.role = role
-    return user
+    return email_auth.issue_code(db, challenge, _client_ip(request))
 
 
-
-@router.post("/login", response_model=TokenResponse)
-def login(data: UserLogin, db: Annotated[Session, Depends(get_db)]) -> TokenResponse:
+@router.post("/login", status_code=status.HTTP_202_ACCEPTED)
+def login(data: UserLogin, request: Request, db: Db) -> AuthChallengeRead:
     user = db.scalar(select(User).where(User.email == data.email))
-    if not user or not verify_password(data.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Неверный email или пароль",
-        )
+    if user is None or not verify_password(data.password, user.password_hash):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный email или пароль")
+    challenge = AuthChallenge(email=user.email, purpose="login", user_id=user.id)
+    return email_auth.issue_code(db, challenge, _client_ip(request))
 
-    access_token = create_access_token(user.id)
-    return TokenResponse(access_token=access_token)
+
+@router.post("/resend", status_code=status.HTTP_202_ACCEPTED)
+def resend(data: AuthChallengeRequest, request: Request, db: Db) -> AuthChallengeRead:
+    return email_auth.resend_code(db, data.challenge_id, _client_ip(request))
+
+
+@router.post(
+    "/verify", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_frontend_request)],
+)
+def verify(data: AuthVerify, response: Response, db: Db) -> None:
+    user_id = email_auth.verify_code(db, data.challenge_id, data.code)
+    response.set_cookie(
+        SESSION_COOKIE,
+        create_access_token(user_id),
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+        max_age=settings.access_token_expire_minutes * 60,
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+
+@router.post(
+    "/logout", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_frontend_request)],
+)
+def logout(response: Response) -> None:
+    clear_session_cookie(response)
 
 
 @router.get("/me", response_model=UserRead)
-def get_me(current_user: Annotated[User, Depends(get_current_user)]) -> User:
+def get_me(current_user: Annotated[User, Depends(get_current_user)], response: Response) -> User:
+    response.headers["Cache-Control"] = "no-store"
     return current_user

@@ -37,6 +37,16 @@ class UserRead(BaseModel):
     created_at: datetime
 
 
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
+class AuthChallengeRead(BaseModel):
+    challenge_id: uuid.UUID
+    email: EmailStr
+    expires_at: datetime
+    resend_at: datetime
+
+
+class AuthChallengeRequest(BaseModel):
+    challenge_id: uuid.UUID
+
+
+class AuthVerify(AuthChallengeRequest):
+    code: str = Field(pattern=r"^[0-9]{6}$")

@@ -18,13 +18,23 @@ export interface Registration extends Credentials {
   role: RegistrationRole;
 }
 
+export interface AuthChallenge {
+  challenge_id: string;
+  email: string;
+  expires_at: string;
+  resend_at: string;
+}
+
 export type AuthField = 'name' | 'email' | 'password' | 'role';
 
 type AuthErrorCode =
   | 'invalid_credentials'
   | 'email_taken'
   | 'validation'
-  | 'registered_sign_in_failed'
+  | 'invalid_code'
+  | 'expired_code'
+  | 'attempts_exhausted'
+  | 'rate_limited'
   | 'unavailable';
 
 export class AuthError extends Error {
@@ -36,8 +46,10 @@ export class AuthError extends Error {
 
 export interface AuthClient {
   getSession(): Promise<Session | null>;
-  login(input: Credentials): Promise<Session>;
-  register(input: Registration): Promise<Session>;
+  login(input: Credentials): Promise<AuthChallenge>;
+  register(input: Registration): Promise<AuthChallenge>;
+  verify(challengeId: string, code: string): Promise<void>;
+  resend(challengeId: string): Promise<AuthChallenge>;
   logout(): Promise<void>;
 }
 

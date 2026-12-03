@@ -1,15 +1,18 @@
 import { dateTime, rentalDays } from '../dates';
 import { isBookingStatus, isCategoryId, type BookingDetail, type BookingHistoryEntry, type BookingReadResult, type BookingSummary } from './types';
-import { AuthError, type AuthClient, type AuthField, type BookingCreate, type BookingReceipt, type BookingResult, type BusyDateRange, type Category, type Credentials, type Equipment, type EquipmentImage, type EquipmentPage, type EquipmentInput, type Session } from './types';
+import { AuthError, type AuthChallenge, type AuthClient, type AuthField, type BookingCreate, type BookingReceipt, type BookingResult, type BusyDateRange, type Category, type Equipment, type EquipmentImage, type EquipmentPage, type EquipmentInput, type Session } from './types';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
-const tokenKey = 'aero.accessToken';
 
 async function request(path: string, init?: RequestInit, timeoutMs = 10000): Promise<Response> {
   try {
     const timeout = AbortSignal.timeout(timeoutMs);
+    const headers = new Headers(init?.headers);
+    if (init?.method && !['GET', 'HEAD', 'OPTIONS'].includes(init.method)) headers.set('X-Aero-Request', '1');
     return await fetch(apiBase + path, {
       ...init,
+      credentials: 'include',
+      headers,
       signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     });
   } catch {
@@ -17,7 +20,7 @@ async function request(path: string, init?: RequestInit, timeoutMs = 10000): Pro
   }
 }
 
-function post(path: string, body: Credentials): Promise<Response> {
+function post(path: string, body: object): Promise<Response> {
   return request(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -54,8 +57,8 @@ async function validationError(response: Response): Promise<AuthError> {
   return new AuthError('validation', fields);
 }
 
-async function getProfile(token: string): Promise<Session | null> {
-  const response = await request('/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+async function getProfile(): Promise<Session | null> {
+  const response = await request('/auth/me');
   if (response.status === 401) return null;
   if (!response.ok) throw new AuthError('unavailable');
 
@@ -71,47 +74,51 @@ async function getProfile(token: string): Promise<Session | null> {
   return { id: user.id, email: user.email, name: user.name, role };
 }
 
-async function login(input: Credentials): Promise<Session> {
-  const response = await post('/auth/login', input);
+async function beginChallenge(path: string, input: object): Promise<AuthChallenge> {
+  const response = await post(path, input);
   if (response.status === 401) throw new AuthError('invalid_credentials');
+  if (response.status === 409) throw new AuthError('email_taken');
+  if (response.status === 410) throw new AuthError('expired_code');
   if (response.status === 422) throw await validationError(response);
-  if (!response.ok) throw new AuthError('unavailable');
+  if (response.status === 429) throw new AuthError('rate_limited');
+  if (response.status !== 202) throw new AuthError('unavailable');
 
   const body = await readJson(response);
-  if (!isRecord(body) || typeof body.access_token !== 'string' || !body.access_token) {
+  if (
+    !isRecord(body) || typeof body.challenge_id !== 'string' || typeof body.email !== 'string' ||
+    typeof body.expires_at !== 'string' || !Number.isFinite(Date.parse(body.expires_at)) ||
+    typeof body.resend_at !== 'string' || !Number.isFinite(Date.parse(body.resend_at))
+  ) {
     throw new AuthError('unavailable');
   }
-  const session = await getProfile(body.access_token);
-  if (!session) throw new AuthError('unavailable');
-  sessionStorage.setItem(tokenKey, body.access_token);
-  return session;
+  return {
+    challenge_id: body.challenge_id,
+    email: body.email,
+    expires_at: body.expires_at,
+    resend_at: body.resend_at,
+  };
 }
 
 export const authClient: AuthClient = {
   async getSession() {
-    const token = sessionStorage.getItem(tokenKey);
-    if (!token) return null;
-    const session = await getProfile(token);
-    if (!session) sessionStorage.removeItem(tokenKey);
-    return session;
+    sessionStorage.removeItem('aero.accessToken');
+    return getProfile();
   },
-  login,
-  async register(input) {
-    const response = await post('/auth/register', input);
+  login: (input) => beginChallenge('/auth/login', input),
+  register: (input) => beginChallenge('/auth/register', input),
+  resend: (challengeId) => beginChallenge('/auth/resend', { challenge_id: challengeId }),
+  async verify(challengeId, code) {
+    const response = await post('/auth/verify', { challenge_id: challengeId, code });
+    if (response.status === 400 || response.status === 422) throw new AuthError('invalid_code');
     if (response.status === 409) throw new AuthError('email_taken');
-    if (response.status === 422) throw await validationError(response);
-    if (!response.ok) throw new AuthError('unavailable');
-
-    try {
-      const profile = await readJson(response);
-      const email = isRecord(profile) && typeof profile.email === 'string' ? profile.email : input.email;
-      return await login({ email, password: input.password });
-    } catch {
-      throw new AuthError('registered_sign_in_failed');
-    }
+    if (response.status === 410) throw new AuthError('expired_code');
+    if (response.status === 429) throw new AuthError('attempts_exhausted');
+    if (response.status !== 204) throw new AuthError('unavailable');
   },
   async logout() {
-    sessionStorage.removeItem(tokenKey);
+    if ((await request('/auth/logout', { method: 'POST' })).status !== 204) {
+      throw new AuthError('unavailable');
+    }
   },
 };
 
@@ -178,9 +185,7 @@ function isBookingDetail(value: unknown): value is BookingDetail {
 async function readAuthorized<T>(
   path: string, signal: AbortSignal, validate: (body: unknown) => body is T,
 ): Promise<BookingReadResult<T>> {
-  const token = sessionStorage.getItem(tokenKey);
-  if (!token) return { status: 'unauthorized' };
-  const response = await request(path, { signal, headers: { Authorization: `Bearer ${token}` } });
+  const response = await request(path, { signal });
   if (response.status === 401) return { status: 'unauthorized' };
   if (response.status === 403) return { status: 'forbidden' };
   if (response.status === 404) return { status: 'not_found' };
@@ -214,12 +219,9 @@ export const bookingClient = {
     );
   },
   async decide(id: string, decision: BookingDecision) {
-    const token = sessionStorage.getItem(tokenKey);
-    if (!token) return 'unauthorized';
-
     const response = await request(`/bookings/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(decision),
     });
     if (response.status === 401) return 'unauthorized';
@@ -230,12 +232,9 @@ export const bookingClient = {
     return 'ok';
   },
   async create(input: BookingCreate, renterId: string): Promise<BookingResult> {
-    const token = sessionStorage.getItem(tokenKey);
-    if (!token) return { status: 'unauthorized' };
-
     const response = await request('/bookings', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
     if (response.status === 401) return { status: 'unauthorized' };
@@ -317,11 +316,9 @@ export const ownerEquipmentClient = {
     );
   },
   async save(id: string | null, input: EquipmentInput | { is_active: boolean }) {
-    const token = sessionStorage.getItem(tokenKey);
-    if (!token) throw new EquipmentWriteError(401);
     const response = await request(id === null ? ownerEquipmentPath : equipmentPath(id), {
       method: id === null ? 'POST' : 'PATCH',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
     if (!response.ok) throw new EquipmentWriteError(response.status);
@@ -331,13 +328,10 @@ export const ownerEquipmentClient = {
     return listing.id;
   },
   async uploadImage(id: string, file: File): Promise<EquipmentImage> {
-    const token = sessionStorage.getItem(tokenKey);
-    if (!token) throw new EquipmentWriteError(401);
     const body = new FormData();
     body.append('file', file);
     const response = await request(`/equipment/${encodeURIComponent(id)}/images`, {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + token },
       body,
     }, 60000);
     if (!response.ok) throw new EquipmentWriteError(response.status);
@@ -346,11 +340,8 @@ export const ownerEquipmentClient = {
     return image;
   },
   async deleteImage(id: string, imageId: string): Promise<void> {
-    const token = sessionStorage.getItem(tokenKey);
-    if (!token) throw new EquipmentWriteError(401);
     const response = await request(`/equipment/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`, {
       method: 'DELETE',
-      headers: { Authorization: 'Bearer ' + token },
     });
     if (!response.ok && response.status !== 404) throw new EquipmentWriteError(response.status);
   },

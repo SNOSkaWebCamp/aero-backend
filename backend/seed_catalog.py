@@ -2,6 +2,9 @@ from dataclasses import dataclass
 
 OWNER_ONE = "owner1@aero.ru"
 OWNER_TWO = "owner2@aero.ru"
+DEMO_RENTER = "renter@aero.ru"
+DEMO_ADMIN = "admin@aero.ru"
+DEMO_EMAILS = frozenset((OWNER_ONE, OWNER_TWO, DEMO_RENTER, DEMO_ADMIN))
 
 
 @dataclass(frozen=True)

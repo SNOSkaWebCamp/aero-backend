@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSessionRequest, setTestSession } from './authSupport';
 import type { BookingDetail } from '../src/api/types';
 
 const detail = '/bookings/dispute-test';
@@ -17,7 +18,7 @@ for (const openedBy of ['renter', 'owner'] as const) {
         status: 'confirmed', cancel_reason: null, status_history: [],
       };
       let writes = 0;
-      await page.addInitScript(() => sessionStorage.setItem('aero.accessToken', 'test-token'));
+      await setTestSession(page, 'test-token');
       await page.route('**/api/auth/me', (route) => route.fulfill({
         json: { id: role, name: 'Тест', email: 'test@example.com', role: { role_name: role } },
       }));
@@ -33,7 +34,7 @@ for (const openedBy of ['renter', 'owner'] as const) {
         writes++;
         expect(booking.status).toBe('active');
         expect(route.request().method()).toBe('PATCH');
-        expect(route.request().headers().authorization).toBe('Bearer test-token');
+        await expectSessionRequest(route, 'test-token');
         expect(route.request().postDataJSON()).toEqual({ to_status: 'dispute', comment });
         if (writes === 1) {
           await pending;
