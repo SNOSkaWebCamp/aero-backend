@@ -2,6 +2,9 @@ import { createBrowserRouter } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { RouteMessage } from './components/layout/RouteMessage';
 import { GuestRoute, RequireAccess } from './components/layout/RouteAccess';
+import { AdminDisputes } from './pages/Admin/AdminDisputes';
+import { AdminLayout } from './pages/Admin/AdminLayout';
+import { AdminCategories, AdminEquipment, AdminOverview, AdminUsers } from './pages/Admin/AdminManagement';
 import { Catalog } from './pages/Catalog';
 import { BookingDetailPage } from './pages/BookingDetail/BookingDetail';
 import { OwnerRequests } from './pages/Dashboard/OwnerRequests';
@@ -36,6 +39,18 @@ export const router = createBrowserRouter([
           { path: paths.ownerEquipment, element: <MyEquipment /> },
           { path: paths.newEquipment, element: <EquipmentEditor /> },
           { path: paths.editEquipment, element: <EquipmentEditor /> },
+          {
+            path: paths.admin,
+            element: <AdminLayout />,
+            children: [
+              { index: true, element: <AdminOverview /> },
+              { path: paths.adminUsers, element: <AdminUsers /> },
+              { path: paths.adminCategories, element: <AdminCategories /> },
+              { path: paths.adminEquipment, element: <AdminEquipment /> },
+              { path: paths.adminDisputes, element: <AdminDisputes /> },
+              { path: paths.adminDispute, element: <BookingDetailPage /> },
+            ],
+          },
         ],
       },
       {

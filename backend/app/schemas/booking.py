@@ -61,6 +61,7 @@ class BookingRead(BaseModel):
     equipment_id: uuid.UUID
     equipment_title: str
     renter_id: uuid.UUID
+    renter_name: str | None = None
     start_date: date
     end_date: date
     days: int

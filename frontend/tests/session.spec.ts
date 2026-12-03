@@ -19,7 +19,7 @@ test('401 clears the token and preserves the complete return URL', async ({ page
   expect(await readTestSession(page)).toBeUndefined();
 });
 
-test('administrator can sign in and restore the session without opening role-specific sections', async ({ page }) => {
+test('administrator is taken to the panel and can restore the session after reload', async ({ page }) => {
   const admin = {
     ...profile,
     name: 'Тестовый администратор',
@@ -27,19 +27,36 @@ test('administrator can sign in and restore the session without opening role-spe
     role: { role_id: 3, role_name: 'admin' },
   };
   await mockEmailLogin(page, admin, 'admin-session');
+  await page.route('**/api/admin/stats', (route) =>
+    route.fulfill({ json: { users: 3, bookings: 2, categories: 5, equipment: 12 } }));
 
   await page.goto('/login?next=%2Fowner%2Frequests');
   await page.getByLabel('Email').fill(admin.email);
   await page.getByLabel('Пароль', { exact: true }).fill('test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
   await enterEmailCode(page);
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/admin');
+  await expect(page.getByRole('heading', { name: 'Админ-панель' })).toBeVisible();
+  await expect(page.getByText('12', { exact: true })).toBeVisible();
 
   await page.reload();
   await page.getByRole('button', { name: 'Аккаунт' }).click();
   await expect(page.getByRole('group', { name: 'Аккаунт' }).getByText('Администратор', { exact: true })).toBeVisible();
   await page.goto('/owner/requests');
   await expect(page.getByRole('heading', { name: 'Доступ ограничен' })).toBeVisible();
+});
+
+test('a renter cannot open admin sections or trigger an admin data request', async ({ page }) => {
+  await setTestSession(page, 'test-session');
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: profile }));
+  const adminRequests: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/admin/')) adminRequests.push(request.url());
+  });
+  await page.goto('/admin/users');
+  await expect(page.getByRole('heading', { name: 'Доступ ограничен' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Админ-панель' })).toHaveCount(0);
+  expect(adminRequests).toEqual([]);
 });
 
 for (const failure of ['503', 'offline', 'timeout'] as const) {

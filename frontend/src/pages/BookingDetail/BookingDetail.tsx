@@ -8,6 +8,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useResource } from '../../hooks/useResource';
 import { paths } from '../../routes';
 import { DisputeDialog } from './DisputeDialog';
+import { DisputeResolution } from './DisputeResolution';
 import { BookingReadFeedback } from './BookingReadFeedback';
 import { bookingEquipment, bookingMoney, bookingPeriod } from './bookingPresentation';
 import { DecisionFeedback, OwnerDecision, OwnerStatus, useBookingDecision } from './OwnerDecision';
@@ -33,11 +34,12 @@ const depositLabels: Record<string, string> = {
   withheld: 'Залог удержан',
 };
 
-export function BookingDetailsContent({ booking, decision, owner, renter }: {
+export function BookingDetailsContent({ booking, decision, owner, renter, admin = false }: {
   booking: BookingData;
   decision: ReturnType<typeof useBookingDecision>;
   owner: boolean;
   renter: boolean;
+  admin?: boolean;
 }) {
   const history = [...booking.status_history].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const reason = booking.cancel_reason;
@@ -67,9 +69,10 @@ export function BookingDetailsContent({ booking, decision, owner, renter }: {
         <dl className="mt-4 grid gap-4 text-sm">
           <div><dt className="text-muted-foreground">Оборудование</dt><dd className="mt-1 font-medium wrap-anywhere">{bookingEquipment(booking)}</dd></div>
           <div><dt className="text-muted-foreground">Период аренды</dt><dd className="mt-1">{bookingPeriod(booking)}</dd></div>
-          {owner ? (
+          {(owner || admin) && (
             <div><dt className="text-muted-foreground">Арендатор</dt><dd className="mt-1 wrap-anywhere">{booking.renter_name || booking.renter_id}</dd></div>
-          ) : (
+          )}
+          {!owner && (
             <div><dt className="text-muted-foreground">Текущий статус</dt><dd className="mt-1"><StatusBadge status={booking.status} label={expired ? 'Отменена автоматически' : undefined} /></dd></div>
           )}
           {booking.status === 'cancelled' && reason && (
@@ -109,6 +112,12 @@ export function BookingDetailsContent({ booking, decision, owner, renter }: {
           {cancelButton}
         </section>
       )}
+      {admin && booking.status === 'dispute' && (
+        <section className={`${panel} grid gap-3 md:col-start-2 md:row-start-2`}>
+          <h2 className="text-lg font-semibold text-navy">Решение по спору</h2>
+          <DisputeResolution booking={booking} decision={decision} />
+        </section>
+      )}
       <section className={`${panel} md:col-start-1 md:row-start-2`}>
         <h2 className="text-lg font-semibold text-navy">История заявки</h2>
         {history.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Событий пока нет.</p> : (
@@ -145,18 +154,20 @@ function BookingDetailRoute({ id }: { id: string }) {
     if (decision.outcome) heading.current?.focus({ preventScroll: true });
   }, [decision.outcome]);
   const owner = session?.role === 'owner';
+  const admin = session?.role === 'admin';
   const filter = isBookingStatus(state?.bookingStatus) ? `?status=${state.bookingStatus}` : '';
+  const back = admin ? { href: paths.adminDisputes, label: 'К спорам' } :
+    owner ? { href: paths.ownerRequests, label: 'К входящим заявкам' } :
+      { href: paths.bookings + filter, label: 'К моим заявкам' };
 
   return (
-    <div className="mx-auto max-w-[1200px]">
-      <Link className="inline-flex min-h-11 items-center text-sm" to={owner ? paths.ownerRequests : paths.bookings + filter}>
-        {owner ? 'К входящим заявкам' : 'К моим заявкам'}
-      </Link>
+    <div className="mx-auto w-full max-w-[1200px]">
+      <Link className="inline-flex min-h-11 items-center text-sm" to={back.href}>{back.label}</Link>
       <h1 ref={heading} tabIndex={-1} className="mt-2 mb-6 text-[26px] font-bold text-navy md:text-[32px]">Детали заявки</h1>
       <DecisionFeedback outcome={decision.outcome} />
       {detail.status !== 'ready' ? <BookingReadFeedback status={detail.status} retry={detail.retry} /> :
         detail.data.status === 'ok' ? (
-          <BookingDetailsContent booking={detail.data.data} decision={decision} owner={owner}
+          <BookingDetailsContent booking={detail.data.data} decision={decision} owner={owner} admin={admin}
             renter={session?.role === 'renter' && session.id === detail.data.data.renter_id} />
         ) :
           <BookingReadFeedback status={detail.data.status} retry={detail.retry} />}
