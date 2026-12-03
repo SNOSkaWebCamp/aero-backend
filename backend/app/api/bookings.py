@@ -13,6 +13,7 @@ from app.schemas.booking import BookingCreate, BookingRead, BookingStatusChange
 from app.services import booking_service
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
+owner_router = APIRouter(prefix="/owner", tags=["owner bookings"])
 
 
 def _get_booking_with_access(
@@ -80,6 +81,14 @@ def list_bookings(
     return db.scalars(stmt.order_by(Booking.created_at.desc())).all()
 
 
+@owner_router.get("/requests", response_model=list[BookingRead])
+def list_owner_requests(
+    current_user: User = Depends(require_roles("owner")),
+    db: Session = Depends(get_db),
+):
+    return list_bookings(booking_status=None, current_user=current_user, db=db)
+
+
 @router.get("/{booking_id}", response_model=BookingRead)
 def get_booking(
     booking_id: uuid.UUID,
@@ -90,6 +99,7 @@ def get_booking(
 
 
 @router.post("/{booking_id}/status", response_model=BookingRead)
+@router.patch("/{booking_id}/status", response_model=BookingRead)
 def change_booking_status(
     booking_id: uuid.UUID,
     data: BookingStatusChange,

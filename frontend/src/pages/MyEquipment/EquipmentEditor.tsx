@@ -9,6 +9,7 @@ import { loadCategories } from '../../hooks/useCatalog';
 import { useResource } from '../../hooks/useResource';
 import { paths } from '../../routes';
 import { EquipmentFeedback } from './EquipmentFeedback';
+import { EquipmentPhotos } from './EquipmentPhotos';
 
 const control = 'w-full min-h-11 rounded-control border border-input bg-background px-3 py-2.5 text-base aria-invalid:border-destructive md:text-sm';
 
@@ -32,14 +33,19 @@ function amountError(value: string, field: 'price' | 'deposit') {
 function EquipmentForm({ categories, equipment }: { categories: Category[]; equipment?: Equipment }) {
   const navigate = useNavigate();
   const { retrySession } = useAuth();
-  const [initial] = useState(() => ({
+  const [savedDraft, setSavedDraft] = useState(() => ({
     title: equipment?.title ?? '',
     description: equipment?.description ?? '',
     category_id: equipment ? String(equipment.category_id) : '',
     price_per_day: equipment?.price_per_day ?? '',
     deposit: equipment?.deposit ?? '',
   }));
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState(savedDraft);
+  const listingId = useRef(equipment?.id ?? null);
+  const [savedPhotos, setSavedPhotos] = useState(equipment?.images ?? []);
+  const [removedPhotos, setRemovedPhotos] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
+  const [photoError, setPhotoError] = useState('');
   type Field = keyof typeof draft;
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [pending, setPending] = useState(false);
@@ -59,7 +65,8 @@ function EquipmentForm({ categories, equipment }: { categories: Category[]; equi
     price_per_day: amountError(price, 'price'),
     deposit: amountError(deposit, 'deposit'),
   };
-  const dirty = Object.keys(draft).some((field) => draft[field as Field] !== initial[field as Field]);
+  const fieldsChanged = Object.keys(draft).some((field) => draft[field as Field] !== savedDraft[field as Field]);
+  const dirty = fieldsChanged || files.length > 0 || removedPhotos.length > 0;
   const blocked = failure === 'access' || failure === 'session' || (!equipment && failure === 'unknown');
   const invalid = Object.values(errors).some(Boolean);
 
@@ -92,12 +99,38 @@ function EquipmentForm({ categories, equipment }: { categories: Category[]; equi
     writing.current = true;
     setPending(true);
     setFailure(undefined);
+    setPhotoError('');
+    let savingPhotos = false;
     try {
-      await ownerEquipmentClient.save(equipment?.id ?? null, input);
+      if (!listingId.current || fieldsChanged) {
+        listingId.current = await ownerEquipmentClient.save(listingId.current, input);
+        setSavedDraft(draft);
+      }
+
+      const id = listingId.current;
+      savingPhotos = true;
+      for (const photoId of removedPhotos) {
+        await ownerEquipmentClient.deleteImage(id, photoId);
+        setRemovedPhotos((current) => current.filter((value) => value !== photoId));
+        setSavedPhotos((current) => current.filter((photo) => photo.id !== photoId));
+      }
+      for (const file of files) {
+        const photo = await ownerEquipmentClient.uploadImage(id, file);
+        setSavedPhotos((current) => current.some(({ id }) => id === photo.id) ? current : [...current, photo]);
+        setFiles((current) => current.filter((value) => value !== file));
+      }
       if (mounted.current) void navigate(paths.ownerEquipment, { replace: true, state: { saved: equipment ? 'edit' : 'create' } });
     } catch (error) {
       const status = error instanceof EquipmentWriteError ? error.status : 0;
-      setFailure(status === 401 ? 'session' : status === 403 || status === 404 ? 'access' : status === 422 ? 'validation' : 'unknown');
+      if (savingPhotos && status !== 401 && status !== 403) {
+        const message = status === 409 ? 'Достигнут лимит фотографий.' :
+          status === 413 ? 'Файл превышает лимит размера.' :
+          status === 415 ? 'Файл должен быть изображением JPEG, PNG или WebP.' :
+          'Не удалось сохранить фотографии.';
+        setPhotoError(`Объявление сохранено. ${message} Проверьте фото и повторите попытку.`);
+      } else {
+        setFailure(status === 401 ? 'session' : status === 403 || status === 404 ? 'access' : status === 422 ? 'validation' : 'unknown');
+      }
     } finally {
       writing.current = false;
       setPending(false);
@@ -113,6 +146,13 @@ function EquipmentForm({ categories, equipment }: { categories: Category[]; equi
           <Input {...bind('title')} required maxLength={255} placeholder="Например, шуруповёрт DeWalt" />
           {fieldError('title')}
         </div>
+        <EquipmentPhotos
+          saved={savedPhotos.filter(({ id }) => !removedPhotos.includes(id))}
+          files={files}
+          onAdd={(selection) => { setFiles((current) => [...current, ...selection]); setPhotoError(''); }}
+          onRemoveFile={(file) => { setFiles((current) => current.filter((value) => value !== file)); setPhotoError(''); }}
+          onRemovePhoto={(id) => { setRemovedPhotos((current) => [...current, id]); setPhotoError(''); }}
+        />
         <div className="grid gap-2">
           <label htmlFor="description">Описание</label>
           <textarea {...bind('description')} rows={4} className={control} placeholder="Кратко опишите оборудование" />
@@ -146,6 +186,7 @@ function EquipmentForm({ categories, equipment }: { categories: Category[]; equi
         {equipment && <p className="text-muted-foreground">Цена и залог в уже созданных заявках сохранятся.</p>}
         {categories.length === 0 && <p role="status">Пока нет доступных категорий.</p>}
       </fieldset>
+      {photoError && <p role="alert" className="mt-4 text-sm text-destructive">{photoError}</p>}
       {failure && <div className="mt-4">
         <p role="alert" className="text-sm text-destructive">
           {failure === 'session' ? 'Сессия истекла. Проверьте вход, чтобы продолжить.' :
@@ -163,7 +204,7 @@ function EquipmentForm({ categories, equipment }: { categories: Category[]; equi
               <span className={equipment ? '' : 'hidden sm:inline'}>Отмена</span>
             </Link>
           </Button>}
-        <Button type="submit" className="sm:min-w-[162px]" disabled={pending || blocked || invalid || Boolean(equipment && !dirty)}>
+        <Button type="submit" className="sm:min-w-[162px]" disabled={pending || blocked || invalid || Boolean(listingId.current && !dirty)}>
           {pending ? 'Сохраняем…' : equipment ? 'Сохранить' :
             <><span className="sm:hidden">Создать</span><span className="hidden sm:inline">Опубликовать</span></>}
         </Button>

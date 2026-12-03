@@ -17,7 +17,11 @@ services:
 
   backend:
     build: ./backend
-    env_file: ./backend/.env
+    env_file:
+      - path: ./.env
+        required: false
+      - path: ./backend/.env
+        required: false
     depends_on:
       db:
         condition: service_healthy
@@ -25,11 +29,14 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/code
+      - /code/.venv
       - ./backend/uploads:/code/uploads
     command: sh -c "uv run alembic upgrade head && exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
   frontend:
     build: ./frontend
+    environment:
+      AERO_BACKEND_URL: http://backend:8000
     ports:
       - "5173:5173"             # Порт Vite
     volumes:

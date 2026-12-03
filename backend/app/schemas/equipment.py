@@ -3,6 +3,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.image import EquipmentImageRead
+
 
 class CategoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -41,6 +43,7 @@ class EquipmentRead(BaseModel):
     deposit: Decimal
     is_active: bool
     created_at: datetime
+    images: list[EquipmentImageRead] = Field(default_factory=list)
 
 
 class EquipmentListResponse(BaseModel):

@@ -10,6 +10,7 @@ import { loadCategories } from '../../hooks/useCatalog';
 import { useResource } from '../../hooks/useResource';
 import { authLink, paths } from '../../routes';
 import { bookingPeriod } from '../BookingDetail/bookingPresentation';
+import { EquipmentGallery } from './EquipmentGallery';
 
 const currency = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: 0 });
 const plural = new Intl.PluralRules('ru-RU');
@@ -218,6 +219,7 @@ function EquipmentContent({ item }: { item: Equipment }) {
         <article className="min-w-0 wrap-anywhere">
           {category && <p className="mb-1 text-sm text-muted-foreground">{category.name}</p>}
           <h1 className="text-[26px] leading-tight font-bold text-navy md:text-[32px]">{item.title}</h1>
+          <EquipmentGallery key={item.id} title={item.title} images={item.images ?? []} />
           <h2 className="mt-6 text-xl font-semibold text-navy">Описание</h2>
           <p className="mt-2 whitespace-pre-wrap">{item.description?.trim() || 'Описание не указано.'}</p>
           <h2 className="mt-6 text-xl font-semibold text-navy">Владелец</h2>

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
 from app.models.category import Category
+from app.models.equipment_image import EquipmentImage
 
 if TYPE_CHECKING:
     from app.models.booking import Booking
@@ -51,3 +52,7 @@ class Equipment(Base):
     owner: Mapped["User"] = relationship()
     category: Mapped["Category"] = relationship(back_populates="equipment")
     bookings: Mapped[list["Booking"]] = relationship(back_populates="equipment")
+    images: Mapped[list[EquipmentImage]] = relationship(
+        lazy="selectin",
+        order_by=(EquipmentImage.position, EquipmentImage.id),
+    )
