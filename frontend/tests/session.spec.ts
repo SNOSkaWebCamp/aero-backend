@@ -23,6 +23,30 @@ test('401 clears the token and preserves the complete return URL', async ({ page
   expect(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey)).toBeNull();
 });
 
+test('administrator can sign in and restore the session without opening role-specific sections', async ({ page }) => {
+  await page.evaluate((key) => sessionStorage.removeItem(key), tokenKey);
+  const admin = {
+    ...profile,
+    name: 'Тестовый администратор',
+    email: 'admin@example.com',
+    role: { role_id: 3, role_name: 'admin' },
+  };
+  await page.route('**/api/auth/login', (route) => route.fulfill({ json: { access_token: 'admin-session' } }));
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: admin }));
+
+  await page.goto('/login?next=%2Fowner%2Frequests');
+  await page.getByLabel('Email').fill(admin.email);
+  await page.getByLabel('Пароль', { exact: true }).fill('test-password');
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(page).toHaveURL('/');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Аккаунт' }).click();
+  await expect(page.getByRole('group', { name: 'Аккаунт' }).getByText('Администратор', { exact: true })).toBeVisible();
+  await page.goto('/owner/requests');
+  await expect(page.getByRole('heading', { name: 'Доступ ограничен' })).toBeVisible();
+});
+
 for (const failure of ['503', 'offline', 'timeout'] as const) {
   test(`${failure} preserves the session until retry succeeds`, async ({ page }) => {
     let available = true;

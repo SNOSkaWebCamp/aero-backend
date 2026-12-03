@@ -1,4 +1,5 @@
-export type UserRole = 'renter' | 'owner';
+export type RegistrationRole = 'renter' | 'owner';
+export type UserRole = RegistrationRole | 'admin';
 
 export interface Session {
   id: string;
@@ -14,7 +15,7 @@ export interface Credentials {
 
 export interface Registration extends Credentials {
   name: string;
-  role: UserRole;
+  role: RegistrationRole;
 }
 
 export type AuthField = 'name' | 'email' | 'password' | 'role';

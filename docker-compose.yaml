@@ -17,6 +17,8 @@ services:
 
   backend:
     build: ./backend
+    environment:
+      AERO_SEED_DEMO: ${AERO_SEED_DEMO:-1}
     env_file:
       - path: ./.env
         required: false
@@ -31,7 +33,20 @@ services:
       - ./backend:/code
       - /code/.venv
       - ./backend/uploads:/code/uploads
-    command: sh -c "uv run alembic upgrade head && exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    command:
+      - sh
+      - -ec
+      - |
+        uv run alembic upgrade head
+        if [ "$$AERO_SEED_DEMO" = "1" ]; then
+          uv run python seed.py
+        fi
+        exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 10
 
   frontend:
     build: ./frontend
@@ -43,7 +58,8 @@ services:
       - ./frontend:/app
       - /app/node_modules
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   pgdata:
