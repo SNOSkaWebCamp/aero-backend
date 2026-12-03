@@ -78,8 +78,14 @@ class Booking(Base):
         nullable=False,
     )
 
-    equipment: Mapped["Equipment"] = relationship(back_populates="bookings")
+    equipment: Mapped["Equipment"] = relationship(
+        back_populates="bookings", lazy="selectin"
+    )
     renter: Mapped["User"] = relationship(foreign_keys=[renter_id])
     status_history: Mapped[list["BookingStatusHistory"]] = relationship(
         back_populates="booking", order_by="BookingStatusHistory.created_at"
     )
+
+    @property
+    def equipment_title(self) -> str:
+        return self.equipment.title if self.equipment else str(self.equipment_id)
