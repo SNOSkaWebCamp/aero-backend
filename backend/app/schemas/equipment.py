@@ -34,7 +34,7 @@ class EquipmentRead(BaseModel):
 
     id: uuid.UUID
     owner_id: uuid.UUID
-    category_id: int
+    category_id: uuid.UUID
     title: str
     description: str | None
     price_per_day: Decimal

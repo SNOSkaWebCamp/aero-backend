@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
+    upload_dir: str = "/code/uploads"
     database_url: str
     secret_key: str
     algorithm: str = "HS256"

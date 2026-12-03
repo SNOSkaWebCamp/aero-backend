@@ -16,24 +16,25 @@ services:
       retries: 10
 
   backend:
-    build: ./backend            # 👈 Указываем путь к папке бэка
-    env_file: ./backend/.env    # 👈 Берем env из папки бэка
+    build: ./backend
+    env_file: ./backend/.env
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "8000:8000"
     volumes:
-      - ./backend:/code         # Для hot-reload (если используете uvicorn --reload)
+      - ./backend:/code
+      - ./backend/uploads:/code/uploads
     command: sh -c "uv run alembic upgrade head && exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
   frontend:
-    build: ./frontend           # 👈 Указываем путь к папке фронта
+    build: ./frontend
     ports:
       - "5173:5173"             # Порт Vite
     volumes:
-      - ./frontend:/app         # Монтируем код для hot-reload
-      - /app/node_modules       # Защищаем node_modules внутри контейнера от перезаписи
+      - ./frontend:/app
+      - /app/node_modules
     depends_on:
       - backend
 

@@ -1,5 +1,6 @@
 import struct
 import urllib.request
+import uuid
 import zlib
 from decimal import Decimal
 from pathlib import Path
@@ -13,14 +14,15 @@ from app.core.security import hash_password
 from app.models.equipment import Category, Equipment
 from app.models.equipment_image import EquipmentImage
 from app.models.user import User
+from app.models.roles import Role
 
 IMAGE_DIR = Path(settings.upload_dir) / "equipment"
 
 USERS = [
-    ("owner1@aero.local", "Test1234!", "Алексей Владельцев", "owner"),
-    ("owner2@aero.local", "Test1234!", "Дмитрий Строев", "owner"),
-    ("renter@aero.local", "Test1234!", "Иван Арендаторов", "renter"),
-    ("admin@aero.local", "Test1234!", "Администратор Системы", "admin"),
+    ("owner1@aero.ru", "Test1234!", "Алексей Владельцев", "owner"),
+    ("owner2@aero.ru", "Test1234!", "Дмитрий Строев", "owner"),
+    ("renter@aero.ru", "Test1234!", "Иван Арендаторов", "renter"),
+    ("admin@aero.ru", "Test1234!", "Администратор Системы", "admin"),
 ]
 
 CATEGORIES = [
@@ -169,17 +171,22 @@ def ensure_image_file(
 
 
 def get_or_create_user(
-    db: Session, email: str, password: str, full_name: str, role: str
+        db: Session, email: str, password: str, full_name: str, role_name: str
 ) -> User:
     user = db.scalar(select(User).where(User.email == email))
     if user:
         return user
 
+    role_obj = db.scalar(select(Role).where(Role.role_name == role_name))
+    if not role_obj:
+        role_obj = Role(role_name=role_name)
+        db.add(role_obj)
+        db.flush()
     user = User(
         email=email,
         password_hash=hash_password(password),
-        full_name=full_name,
-        role=role,
+        name=full_name,
+        role_id=role_obj.role_id,
     )
     db.add(user)
     db.flush()
@@ -190,12 +197,11 @@ def get_or_create_category(db: Session, name: str) -> Category:
     category = db.scalar(select(Category).where(Category.name == name))
     if category:
         return category
-
-    category = Category(name=name)
+    generated_slug = f"cat-{uuid.uuid4().hex[:8]}"
+    category = Category(name=name, slug=generated_slug)  # 👈 Передаем slug
     db.add(category)
     db.flush()
     return category
-
 
 def get_or_create_equipment(
     db: Session,

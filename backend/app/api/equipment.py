@@ -109,7 +109,7 @@ def get_equipment(equipment_id: uuid.UUID, db: Session = Depends(get_db)):
     return equipment
 
 
-@router.get("/{equipment_id}/busy-dates", response_model=list[BusyDateRange])
+@router.get("/{equipment_id}/busy-ranges", response_model=list[BusyDateRange])
 def get_busy_dates(equipment_id: uuid.UUID, db: Session = Depends(get_db)):
     if not db.get(Equipment, equipment_id):
         raise HTTPException(

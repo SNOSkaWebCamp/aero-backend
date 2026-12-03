@@ -17,7 +17,7 @@ from app.schemas.image import EquipmentImageRead
 router = APIRouter(prefix="/equipment", tags=["images"])
 
 IMAGE_DIR = Path(settings.upload_dir) / "equipment"
-
+IMAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 def detect_extension(data: bytes) -> str | None:
     """Определяет тип по первым байтам файла, а не по имени и заголовку клиента."""

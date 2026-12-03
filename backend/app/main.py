@@ -10,6 +10,7 @@ from app.api import auth, bookings, equipment, images
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.services.booking_service import expire_stale_bookings
+from app.api.categories import router as categories_router
 
 
 def run_expire_stale_bookings() -> None:
@@ -51,7 +52,7 @@ app.include_router(auth.router)
 app.include_router(equipment.router)
 app.include_router(images.router)
 app.include_router(bookings.router)
-
+app.include_router(categories_router)
 
 @app.get("/health")
 def health():
