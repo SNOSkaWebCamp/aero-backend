@@ -1,11 +1,11 @@
 import { randomUUID, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Plugin } from 'vite';
-import type { UserRole } from '../src/api/types';
+import type { RegistrationRole } from '../src/api/types';
 
 const hashPassword = promisify<string, string, number, Buffer>(scrypt);
 
-function profile(name: string, email: string, role: UserRole) {
+function profile(name: string, email: string, role: RegistrationRole) {
   return {
     id: randomUUID(), name, email,
     role: { role_id: role === 'owner' ? 2 : 1, role_name: role },

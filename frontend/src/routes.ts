@@ -48,6 +48,7 @@ export function afterAuth(role: UserRole, next: string | null, isRegistration: b
     }
   }
 
+  if (role === 'admin') return paths.catalog;
   if (isRegistration) {
     return role === 'owner' ? paths.ownerEquipment : paths.catalog;
   }
