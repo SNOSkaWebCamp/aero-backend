@@ -1,156 +1,260 @@
-"""Демо-данные для разработки.
-
-Запуск: docker compose exec api python seed.py
-Скрипт можно запускать повторно: уже созданное не дублируется.
-Категории и роли берутся из миграций, сам скрипт их не создаёт.
-"""
-
-from datetime import date, datetime, timedelta, timezone
+import struct
+import urllib.request
+import zlib
 from decimal import Decimal
+from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.security import hash_password
-from app.models import (
-    Booking,
-    BookingStatusHistory,
-    Category,
-    Equipment,
-    Role,
-    User,
-)
+from app.models.equipment import Category, Equipment
+from app.models.equipment_image import EquipmentImage
+from app.models.user import User
 
-DEMO_PASSWORD = "demo-password-123"
+IMAGE_DIR = Path(settings.upload_dir) / "equipment"
 
-# (email, имя, роль)
 USERS = [
-    ("owner@aero.test", "Олег Владелец", "owner"),
-    ("owner2@aero.test", "Ирина Владелец", "owner"),
-    ("renter@aero.test", "Роман Арендатор", "renter"),
+    ("owner1@aero.local", "Test1234!", "Алексей Владельцев", "owner"),
+    ("owner2@aero.local", "Test1234!", "Дмитрий Строев", "owner"),
+    ("renter@aero.local", "Test1234!", "Иван Арендаторов", "renter"),
+    ("admin@aero.local", "Test1234!", "Администратор Системы", "admin"),
 ]
 
-# (название, slug категории, цена за день, залог, описание, опубликовано)
-EQUIPMENT = [
-    ("Генератор пены Antari FSM-50", "effects", "6500.00", "20000.00",
-     "Пенная машина для вечеринок и фестивалей. В комплекте жидкость на 5 литров.", True),
-    ("Квадрокоптер DJI Mavic 3 Pro", "drones", "9000.00", "80000.00",
-     "Съёмка мероприятий с воздуха в 5.1K. Три аккумулятора и кейс.", True),
-    ("Неоновая вывеска «OPEN»", "neon-decor", "2500.00", "8000.00", "", True),
-    ("Дым-машина Antari Z-1500", "effects", "2800.00", "10000.00", "", True),
-    ("Снежная машина Antari S-200", "effects", "3200.00", "12000.00", "", True),
-    ("Экшн-камера GoPro Hero 12", "drones", "1800.00", "15000.00", "", True),
-    ("Квадрокоптер DJI Mini 4 Pro", "drones", "5000.00", "45000.00", "", True),
-    ("Неоновая вывеска «Love»", "neon-decor", "2200.00", "0.00", "", True),
-    ("Световая арка LED", "neon-decor", "4500.00", "15000.00", "", True),
-    ("Комплект Moving Head, 4 шт.", "light", "7000.00", "40000.00", "", True),
-    ("Лазерный проектор для шоу", "light", "6000.00", "30000.00", "", True),
-    ("Акустическая система JBL EON615, пара", "sound", "3500.00", "25000.00", "", True),
-    ("Радиомикрофоны Shure, 2 шт.", "sound", "2400.00", "20000.00", "", True),
-    ("Стробоскоп (снят с публикации)", "light", "800.00", "3000.00", "", False),
+CATEGORIES = [
+    "Электроинструмент",
+    "Строительное оборудование",
+    "Садовая техника",
+    "Фото и видео",
+    "Туризм и кемпинг",
 ]
-FIRST_OWNER_ITEMS = 9  # первые 9 позиций у первого владельца, остальные у второго
+
+EQUIPMENT_ITEMS = [
+    {
+        "owner_email": "owner1@aero.local",
+        "category_name": "Электроинструмент",
+        "title": "Перфоратор Bosch GBH 2-26 DRE",
+        "description": "Надёжный перфоратор SDS-plus, 800 Вт, 3 режима работы. В комплекте кейс и набор буров.",
+        "price_per_day": Decimal("900.00"),
+        "deposit": Decimal("3000.00"),
+        "images": [
+            ("seed_bosch_drill_1", "https://picsum.photos/seed/bosch-drill-1/800/600", (52, 118, 189)),
+            ("seed_bosch_drill_2", "https://picsum.photos/seed/bosch-drill-2/800/600", (38, 92, 150)),
+        ],
+    },
+    {
+        "owner_email": "owner1@aero.local",
+        "category_name": "Электроинструмент",
+        "title": "Шуруповёрт Makita DDF484 (2 АКБ)",
+        "description": "Бесщёточный аккумуляторный шуруповёрт 18В, два аккумулятора 5 Ач и быстрая зарядка.",
+        "price_per_day": Decimal("650.00"),
+        "deposit": Decimal("2500.00"),
+        "images": [
+            ("seed_makita_driver_1", "https://picsum.photos/seed/makita-driver-1/800/600", (0, 148, 162)),
+        ],
+    },
+    {
+        "owner_email": "owner1@aero.local",
+        "category_name": "Строительное оборудование",
+        "title": "Виброплита Champion PC9045F",
+        "description": "Бензиновая виброплита 90 кг для уплотнения песка, щебня и тротуарной плитки.",
+        "price_per_day": Decimal("2200.00"),
+        "deposit": Decimal("8000.00"),
+        "images": [
+            ("seed_compactor_1", "https://picsum.photos/seed/compactor-1/800/600", (214, 158, 46)),
+            ("seed_compactor_2", "https://picsum.photos/seed/compactor-2/800/600", (180, 125, 32)),
+        ],
+    },
+    {
+        "owner_email": "owner2@aero.local",
+        "category_name": "Строительное оборудование",
+        "title": "Бензогенератор Hyundai HHY 3050F",
+        "description": "Генератор 3 кВт, 220В, бак 15 л — хватает на 12 часов работы на объекте.",
+        "price_per_day": Decimal("1800.00"),
+        "deposit": Decimal("7000.00"),
+        "images": [
+            ("seed_generator_1", "https://picsum.photos/seed/generator-1/800/600", (64, 93, 148)),
+        ],
+    },
+    {
+        "owner_email": "owner2@aero.local",
+        "category_name": "Садовая техника",
+        "title": "Мотоблок Нева МБ2-КС",
+        "description": "Бензиновый мотоблок с фрезами для вспашки участка. Перед выдачей заправлен.",
+        "price_per_day": Decimal("1900.00"),
+        "deposit": Decimal("6000.00"),
+        "images": [
+            ("seed_tiller_1", "https://picsum.photos/seed/tiller-1/800/600", (56, 142, 60)),
+        ],
+    },
+    {
+        "owner_email": "owner2@aero.local",
+        "category_name": "Фото и видео",
+        "title": "Камера Sony A7 IV + 24-70mm f/2.8",
+        "description": "Полнокадровая беззеркалка для фото и видео 4K 60fps. В комплекте 2 батареи и карта 128 ГБ.",
+        "price_per_day": Decimal("4500.00"),
+        "deposit": Decimal("15000.00"),
+        "images": [
+            ("seed_sony_cam_1", "https://picsum.photos/seed/sony-cam-1/800/600", (45, 45, 52)),
+            ("seed_sony_cam_2", "https://picsum.photos/seed/sony-cam-2/800/600", (72, 72, 82)),
+        ],
+    },
+    {
+        "owner_email": "owner1@aero.local",
+        "category_name": "Туризм и кемпинг",
+        "title": "Палатка 4-местная Tramp Lair 4",
+        "description": "Двухслойная кемпинговая палатка с большим тамбуром и защитой от дождя 6000 мм.",
+        "price_per_day": Decimal("1100.00"),
+        "deposit": Decimal("4000.00"),
+        "images": [
+            ("seed_tent_1", "https://picsum.photos/seed/tent-1/800/600", (196, 86, 48)),
+        ],
+    },
+]
 
 
-def get_or_create_user(db, email: str, name: str, role_name: str) -> User:
+def _detect_extension(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def _make_placeholder_png(
+    color: tuple[int, int, int], width: int = 800, height: int = 600
+) -> bytes:
+    def chunk(chunk_type: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
+
+    raw_row = b"\x00" + bytes(color) * width
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(raw_row * height, level=9))
+        + chunk(b"IEND", b"")
+    )
+
+
+def ensure_image_file(
+    stem: str, source_url: str, fallback_color: tuple[int, int, int]
+) -> str:
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    for ext in ("jpg", "png", "webp"):
+        existing = IMAGE_DIR / f"{stem}.{ext}"
+        if existing.exists() and existing.stat().st_size > 0:
+            return existing.name
+
+    try:
+        req = urllib.request.Request(source_url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = resp.read()
+        ext = _detect_extension(data)
+        if ext:
+            filename = f"{stem}.{ext}"
+            (IMAGE_DIR / filename).write_bytes(data)
+            return filename
+    except Exception:
+        pass
+
+    filename = f"{stem}.png"
+    (IMAGE_DIR / filename).write_bytes(_make_placeholder_png(fallback_color))
+    return filename
+
+
+def get_or_create_user(
+    db: Session, email: str, password: str, full_name: str, role: str
+) -> User:
     user = db.scalar(select(User).where(User.email == email))
     if user:
         return user
-    role = db.scalar(select(Role).where(Role.role_name == role_name))
-    if role is None:
-        raise SystemExit("В базе нет ролей. Сначала примените миграции: alembic upgrade head")
+
     user = User(
-        email=email, password_hash=hash_password(DEMO_PASSWORD), name=name, role=role
+        email=email,
+        password_hash=hash_password(password),
+        full_name=full_name,
+        role=role,
     )
     db.add(user)
     db.flush()
     return user
 
 
-def add_booking(db, equipment, renter, start_offset, days, deposit_status, trail):
-    """Создаёт заявку сразу в нужном статусе и пишет её историю."""
-    now = datetime.now(timezone.utc)
-    start = date.today() + timedelta(days=start_offset)
-    status = trail[-1]
-    booking = Booking(
-        equipment_id=equipment.id,
-        renter_id=renter.id,
-        start_date=start,
-        end_date=start + timedelta(days=days - 1),
-        days=days,
-        price_per_day=equipment.price_per_day,
-        total_price=equipment.price_per_day * days,
-        deposit_amount=equipment.deposit,
-        deposit_status=deposit_status,
-        status=status,
-        expires_at=now + timedelta(hours=24) if status == "sent" else None,
-    )
-    db.add(booking)
+def get_or_create_category(db: Session, name: str) -> Category:
+    category = db.scalar(select(Category).where(Category.name == name))
+    if category:
+        return category
+
+    category = Category(name=name)
+    db.add(category)
     db.flush()
-    previous = None
-    for step, to_status in enumerate(trail):
-        actor = renter.id if to_status == "sent" else equipment.owner_id
-        db.add(
-            BookingStatusHistory(
-                booking_id=booking.id,
-                from_status=previous,
-                to_status=to_status,
-                changed_by=actor,
-                # разные метки времени, чтобы история сортировалась верно
-                created_at=now - timedelta(hours=len(trail) - step),
+    return category
+
+
+def get_or_create_equipment(
+    db: Session,
+    item: dict,
+    users_by_email: dict[str, User],
+    categories_by_name: dict[str, Category],
+) -> Equipment:
+    equipment = db.scalar(select(Equipment).where(Equipment.title == item["title"]))
+    if not equipment:
+        equipment = Equipment(
+            owner_id=users_by_email[item["owner_email"]].id,
+            category_id=categories_by_name[item["category_name"]].id,
+            title=item["title"],
+            description=item["description"],
+            price_per_day=item["price_per_day"],
+            deposit=item["deposit"],
+            is_active=True,
+        )
+        db.add(equipment)
+        db.flush()
+
+    for position, (stem, url, color) in enumerate(item["images"]):
+        filename = ensure_image_file(stem, url, color)
+        exists_img = db.scalar(
+            select(EquipmentImage).where(
+                EquipmentImage.equipment_id == equipment.id,
+                EquipmentImage.filename == filename,
             )
         )
-        previous = to_status
+        if not exists_img:
+            db.add(
+                EquipmentImage(
+                    equipment_id=equipment.id,
+                    filename=filename,
+                    position=position,
+                )
+            )
+
+    return equipment
 
 
 def main() -> None:
     with SessionLocal() as db:
-        owner1, owner2, renter = (get_or_create_user(db, *u) for u in USERS)
-
-        categories = {c.slug: c for c in db.scalars(select(Category))}
-        items = []
-        for index, (title, slug, price, deposit, description, active) in enumerate(EQUIPMENT):
-            owner = owner1 if index < FIRST_OWNER_ITEMS else owner2
-            item = db.scalar(
-                select(Equipment).where(
-                    Equipment.owner_id == owner.id, Equipment.title == title
-                )
-            )
-            if item is None:
-                if slug not in categories:
-                    raise SystemExit(
-                        f"Нет категории «{slug}». Примените миграцию 0002: alembic upgrade head"
-                    )
-                item = Equipment(
-                    owner_id=owner.id,
-                    category_id=categories[slug].id,
-                    title=title,
-                    description=description,
-                    price_per_day=Decimal(price),
-                    deposit=Decimal(deposit),
-                    is_active=active,
-                )
-                db.add(item)
-                db.flush()
-            items.append(item)
-
-        # Заявки создаём только в пустой таблице, чтобы не плодить дубли
-        if db.scalar(select(func.count(Booking.id))) == 0:
-            add_booking(db, items[0], renter, 2, 3, "none", ["sent"])
-            add_booking(db, items[1], renter, 10, 2, "pending", ["sent", "confirmed"])
-            add_booking(db, items[3], renter, -1, 3, "held", ["sent", "confirmed", "active"])
-            add_booking(
-                db, items[2], renter, -10, 2, "returned",
-                ["sent", "confirmed", "active", "completed"],
-            )
-            print("Заявки: отправлена, подтверждена, в аренде, завершена")
+        users_by_email = {
+            email: get_or_create_user(db, email, password, full_name, role)
+            for email, password, full_name, role in USERS
+        }
+        categories_by_name = {
+            name: get_or_create_category(db, name) for name in CATEGORIES
+        }
+        for item in EQUIPMENT_ITEMS:
+            get_or_create_equipment(db, item, users_by_email, categories_by_name)
 
         db.commit()
 
-    print(f"Готово: {len(USERS)} пользователя, {len(EQUIPMENT)} единиц техники")
-    print(f"Пароль у всех: {DEMO_PASSWORD}")
-    for email, _, role in USERS:
-        print(f"  {role:7} {email}")
+    print(f"Seed завершён. Файлы картинок в: {IMAGE_DIR.resolve()}")
+    print("Тестовые аккаунты (пароль для всех: Test1234!):")
+    for email, _, _, role in USERS:
+        print(f"  [{role}] {email}")
 
 
 if __name__ == "__main__":

@@ -1,10 +1,13 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
-from app.api import auth, bookings, equipment
+from app.api import auth, bookings, equipment, images
+from app.core.config import settings
 from app.core.db import SessionLocal
 from app.services.booking_service import expire_stale_bookings
 
@@ -40,8 +43,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+upload_path = Path(settings.upload_dir)
+upload_path.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=upload_path), name="uploads")
+
 app.include_router(auth.router)
 app.include_router(equipment.router)
+app.include_router(images.router)
 app.include_router(bookings.router)
 
 
