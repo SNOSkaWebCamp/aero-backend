@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -11,10 +12,13 @@ class RoleRead(BaseModel):
     role_name: str
 
 
-class UserRegister(BaseModel):
+class UserCreate(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     name: str = Field(min_length=1, max_length=255)
+
+
+class UserRegister(UserCreate):
     role: Literal["renter", "owner"]
 
 

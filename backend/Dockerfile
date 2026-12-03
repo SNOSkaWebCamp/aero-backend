@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 LABEL authors="artemka"
 
-RUN groupadd -r appuser && useradd -r -g appuser appuser
+RUN groupadd -r appuser && useradd -r -m -g appuser appuser
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
