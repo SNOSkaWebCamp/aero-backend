@@ -1,7 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import type { EquipmentImage } from '../../api/types';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
 
 const maxPhotos = 5;
 const maxPhotoBytes = 5 * 1024 * 1024;
@@ -67,12 +66,15 @@ export function EquipmentPhotos({ saved, files, onAdd, onRemoveFile, onRemovePho
           ))}
         </ul>
       )}
-      <Input
-        id="equipment-photos" type="file" multiple accept="image/jpeg,image/png,image/webp"
-        disabled={count >= maxPhotos} onChange={choosePhotos}
-        aria-describedby={error ? 'equipment-photo-help equipment-photo-error' : 'equipment-photo-help'}
-        aria-invalid={Boolean(error)}
-      />
+      <label className="relative inline-flex min-h-11 cursor-pointer items-center justify-self-start rounded-control border border-input px-3.5 py-2.5 font-medium text-navy hover:bg-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[3px] has-[:focus-visible]:outline-ring has-[:disabled]:opacity-65">
+        Выбрать файлы
+        <input className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          id="equipment-photos" type="file" multiple accept="image/jpeg,image/png,image/webp"
+          disabled={count >= maxPhotos} onChange={choosePhotos}
+          aria-describedby={error ? 'equipment-photo-help equipment-photo-error' : 'equipment-photo-help'}
+          aria-invalid={Boolean(error)}
+        />
+      </label>
       {error && <p className="text-destructive" id="equipment-photo-error" role="alert">{error}</p>}
     </div>
   );

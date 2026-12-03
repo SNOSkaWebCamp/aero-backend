@@ -9,7 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary px-3.5 py-2.5 font-semibold text-primary-foreground hover:bg-primary-hover',
-        secondary: 'border border-accent-border bg-accent px-3.5 py-2.5 font-semibold text-destructive hover:bg-accent-hover',
+        secondary: 'border border-accent-border bg-accent px-3.5 py-2.5 font-semibold text-navy hover:bg-accent-hover',
         outline: 'border border-input px-3.5 py-2.5 font-medium text-navy hover:bg-muted',
         inverse: 'border border-white/70 px-3.5 py-2.5 font-medium text-white hover:bg-white/10',
         ghost: 'text-inherit hover:bg-muted',

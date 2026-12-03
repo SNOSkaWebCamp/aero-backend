@@ -83,7 +83,7 @@ for (const width of [390, 1440]) {
     await expect(view).toBeVisible();
     const statusButton = page.getByRole('button', { name: width === 390 ? 'Статусы' : 'Фильтр по статусу', exact: true });
     await expect(statusButton).toHaveCSS('background-color', 'rgb(255, 224, 236)');
-    await expect(statusButton).toHaveCSS('color', 'rgb(209, 0, 60)');
+    await expect(statusButton).toHaveCSS('color', 'rgb(19, 8, 91)');
     await statusButton.click();
     const statusPanel = page.getByRole('dialog', { name: 'Статус заявки' });
     await expect(statusPanel).toBeVisible();

@@ -97,7 +97,7 @@ export function OwnerDecision({ booking, pending, decide, compact }: {
     </Button>
   );
   const decline = (
-    <Button variant={compact ? "secondary" : "outline"}
+    <Button variant={compact ? "secondary" : "outline"} className={compact ? "text-destructive" : undefined}
       disabled={pending !== null} aria-busy={pending === id} onClick={() => decide(id, { to_status: 'cancelled', cancel_reason: 'rejected_by_owner' })}>
       Отклонить{suffix}
     </Button>

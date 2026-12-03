@@ -132,7 +132,7 @@ export function RenterBookings() {
         <h1 id="renter-bookings-title" className="text-[26px] font-bold text-navy md:text-[32px]">Мои заявки</h1>
         <Button
           variant="secondary"
-          className="ml-auto min-w-32 text-primary md:hidden"
+          className="ml-auto min-w-32 md:hidden"
           aria-haspopup="dialog"
           aria-describedby={filter ? 'applied-booking-status' : undefined}
           onClick={() => dialog.current?.showModal()}
@@ -141,7 +141,7 @@ export function RenterBookings() {
         </Button>
         <Button
           variant="secondary"
-          className="ml-auto hidden min-w-[168px] text-primary md:inline-flex"
+          className="ml-auto hidden min-w-[168px] md:inline-flex"
           aria-haspopup="dialog"
           aria-describedby={filter ? 'applied-booking-status' : undefined}
           popoverTarget="booking-status-popover"
