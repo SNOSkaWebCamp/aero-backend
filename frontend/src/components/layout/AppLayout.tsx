@@ -2,11 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, matchPath, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../ui/Button';
 import { Popover } from '../ui/Popover';
+import type { UserRole } from '../../api/types';
 import brand from '../../assets/aero-brand.svg';
 import { useAuth } from '../../hooks/useAuth';
 import { paths } from '../../routes';
 
 const mainContentId = 'main-content';
+const roleLabels: Record<UserRole, string> = {
+  renter: 'Арендатор',
+  owner: 'Владелец',
+  admin: 'Администратор',
+};
 
 export function AppLayout() {
   const { session, sessionStatus, retrySession, logout } = useAuth();
@@ -63,7 +69,7 @@ export function AppLayout() {
               <Popover id="account-panel" aria-label="Аккаунт" role="group" className="min-w-32 max-w-[min(16rem,calc(100vw-2rem))]">
                 <p className="text-sm font-semibold wrap-anywhere text-navy">{session.name}</p>
                 <span className="mt-1.5 inline-block rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-navy">
-                  {session.role === 'owner' ? 'Владелец' : 'Арендатор'}
+                  {roleLabels[session.role]}
                 </span>
                 <div className="mt-3 border-t border-border pt-2">
                   <Button variant="link" className="min-h-9 focus-visible:outline-ring!" onClick={handleLogout}>Выйти</Button>

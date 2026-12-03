@@ -1,6 +1,6 @@
 import { useState, type SubmitEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AuthError, type AuthField, type UserRole } from '../../api/types';
+import { AuthError, type AuthField, type RegistrationRole } from '../../api/types';
 import { useAuth } from '../../hooks/useAuth';
 import { authLink, paths } from '../../routes';
 import { Button } from '../ui/Button';
@@ -16,7 +16,7 @@ const validationMessages: Record<AuthField, string> = {
   role: 'Выберите роль.',
 };
 
-const roles: { value: UserRole; title: string; description: string }[] = [
+const roles: { value: RegistrationRole; title: string; description: string }[] = [
   { value: 'renter', title: 'Арендатор', description: 'Арендую оборудование' },
   { value: 'owner', title: 'Владелец', description: 'Сдаю оборудование' },
 ];
@@ -27,7 +27,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<UserRole>('renter');
+  const [role, setRole] = useState<RegistrationRole>('renter');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);

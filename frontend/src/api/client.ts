@@ -67,7 +67,7 @@ async function getProfile(token: string): Promise<Session | null> {
     throw new AuthError('unavailable');
   }
   const role = user.role.role_name;
-  if (role !== 'renter' && role !== 'owner') throw new AuthError('unavailable');
+  if (role !== 'renter' && role !== 'owner' && role !== 'admin') throw new AuthError('unavailable');
   return { id: user.id, email: user.email, name: user.name, role };
 }
 
