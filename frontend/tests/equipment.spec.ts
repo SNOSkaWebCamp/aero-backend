@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enterEmailCode, mockEmailLogin } from './authSupport';
 import { mockCategories, mockEquipment } from '../dev/mockCatalog';
 
 const item = mockEquipment[0];
@@ -17,10 +18,9 @@ test.beforeEach(async ({ page }) => {
 for (const width of [390, 905, 1440]) {
   test(`выбор дат и возврат после входа на ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1024 });
-    await page.route('**/api/auth/login', (route) => route.fulfill({ json: { access_token: 'equipment-test' } }));
-    await page.route('**/api/auth/me', (route) => route.fulfill({
-      json: { id: 'renter-test', email: 'renter@example.com', name: 'Арендатор', role: { role_name: 'renter' } },
-    }));
+    await mockEmailLogin(
+      page, { id: 'renter-test', email: 'renter@example.com', name: 'Арендатор', role: { role_name: 'renter' } }, 'equipment-test',
+    );
     await page.goto(card);
     const booking = page.getByRole('region', { name: 'Бронирование' });
     const calendar = booking.getByRole('group', { name: 'Календарь бронирования' });
@@ -93,6 +93,7 @@ for (const width of [390, 905, 1440]) {
     await page.getByLabel('Email', { exact: true }).fill('renter@example.com');
     await page.getByLabel('Пароль', { exact: true }).fill('test-password');
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await enterEmailCode(page);
     await expect(page).toHaveURL(next);
     await expect(booking).toBeFocused();
     await expect(booking.getByText('5 000 ₽')).toBeInViewport();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSessionRequest, setTestSession } from './authSupport';
 import { mockCategories, mockEquipment } from '../dev/mockCatalog';
 
 const item = mockEquipment[0];
@@ -13,7 +14,7 @@ test.use({ timezoneId: 'Europe/Berlin' });
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-03-27T11:00:00Z'));
-  await page.addInitScript(() => sessionStorage.setItem('aero.accessToken', 'booking-test'));
+  await setTestSession(page, 'booking-test');
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: renter }));
   await page.route('**/api/categories', (route) => route.fulfill({ json: mockCategories }));
   await page.route(`**/api${card}`, (route) => route.fulfill({ json: item }));
@@ -33,7 +34,7 @@ for (const width of [390, 1440]) {
       }
       requests++;
       expect(route.request().method()).toBe('POST');
-      expect(route.request().headers().authorization).toBe('Bearer booking-test');
+      await expectSessionRequest(route, 'booking-test');
       expect(route.request().postDataJSON()).toEqual(input);
       await waiting;
       await route.fulfill({ status: 201, json: receipt });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterEmailCode, readTestSession } from './authSupport';
 import { mockEquipment } from '../dev/mockCatalog';
 import { localToday } from '../src/dates';
 
@@ -23,15 +24,23 @@ for (const role of ['renter', 'owner'] as const) {
       await expect(page.getByRole('radio', { name: 'Владелец' })).toBeChecked();
     }
     await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+    if (role === 'renter') {
+      await enterEmailCode(page, '000000');
+      await expect(page.getByRole('alert')).toContainText('Неверный код');
+      expect(await readTestSession(page)).toBeUndefined();
+    }
+    await enterEmailCode(page);
     await expect(page).toHaveURL(role === 'owner' ? '/owner/equipment' : '/');
+    expect((await readTestSession(page))?.httpOnly).toBe(true);
     await page.getByRole('button', { name: 'Аккаунт' }).click();
     await expect(page.getByRole('group', { name: 'Аккаунт' }).getByText(role === 'owner' ? 'Владелец' : 'Арендатор', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Выйти' }).click();
     await expect(page.getByRole('link', { name: 'Войти', exact: true })).toBeVisible();
-    expect(await page.evaluate(() => sessionStorage.getItem('aero.accessToken'))).toBeNull();
+    expect(await readTestSession(page)).toBeUndefined();
     await page.getByRole('link', { name: 'Войти', exact: true }).click();
     await credentials(page, email);
     await page.getByRole('button', { name: 'Войти' }).click();
+    await enterEmailCode(page);
     await expect(page).toHaveURL(role === 'owner' ? '/owner/requests' : '/bookings');
   });
 }
@@ -44,12 +53,14 @@ test('booking login restores both dates and the booking anchor', async ({ page }
   await page.getByLabel('Имя', { exact: true }).fill('Тест');
   await credentials(page, email);
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await enterEmailCode(page);
   await page.getByRole('button', { name: 'Аккаунт' }).click();
   await page.getByRole('button', { name: 'Выйти' }).click();
   await page.goto(card);
   await page.getByRole('link', { name: 'Войти для бронирования' }).click();
   await credentials(page, email);
   await page.getByRole('button', { name: 'Войти' }).click();
+  await enterEmailCode(page);
   await expect(page).toHaveURL(card + '#booking');
   await expect(page.locator('#booking')).toContainText(`${today} — ${today}`);
 });

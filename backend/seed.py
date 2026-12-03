@@ -11,7 +11,7 @@ from app.models.equipment import Category, Equipment
 from app.models.equipment_image import EquipmentImage
 from app.models.roles import Role
 from app.models.user import User
-from seed_catalog import EQUIPMENT_ITEMS, OWNER_ONE, OWNER_TWO, SeedEquipment
+from seed_catalog import DEMO_ADMIN, DEMO_RENTER, EQUIPMENT_ITEMS, OWNER_ONE, OWNER_TWO, SeedEquipment
 
 IMAGE_DIR = Path(settings.upload_dir) / "equipment"
 SEED_IMAGE_DIR = Path(__file__).with_name("seed_images")
@@ -20,8 +20,8 @@ SEED_LOCK_KEY = 0x4145524F
 USERS = [
     (OWNER_ONE, "Test1234!", "Алексей Владельцев", "owner"),
     (OWNER_TWO, "Test1234!", "Дмитрий Строев", "owner"),
-    ("renter@aero.ru", "Test1234!", "Иван Арендаторов", "renter"),
-    ("admin@aero.ru", "Test1234!", "Администратор Системы", "admin"),
+    (DEMO_RENTER, "Test1234!", "Иван Арендаторов", "renter"),
+    (DEMO_ADMIN, "Test1234!", "Администратор Системы", "admin"),
 ]
 
 

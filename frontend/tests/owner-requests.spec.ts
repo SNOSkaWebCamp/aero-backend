@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectSessionRequest, setTestSession } from './authSupport';
 import type { BookingDetail } from '../src/api/types';
 
 const sent: BookingDetail = {
@@ -11,7 +12,7 @@ const listPath = '/owner/requests';
 const detailPath = `/bookings/${sent.id}`;
 
 async function authorize(page: Page, role = 'owner') {
-  await page.addInitScript(() => sessionStorage.setItem('aero.accessToken', 'request-token'));
+  await setTestSession(page, 'request-token');
   await page.route('**/api/auth/me', (route) => route.fulfill({
     json: { id: role + '-1', email: 'test@example.com', name: 'Тест', role: { role_name: role } },
   }));
@@ -38,15 +39,15 @@ for (const width of [390, 1440]) {
       let patches = 0;
       let release!: () => void;
       const pending = new Promise<void>((resolve) => { release = resolve; });
-      await page.route(`**/api${listPath}`, (route) => {
-        expect(route.request().headers().authorization).toBe('Bearer request-token');
+      await page.route(`**/api${listPath}`, async (route) => {
+        await expectSessionRequest(route, 'request-token');
         return route.fulfill({ json: [booking] });
       });
       await page.route(`**/api${detailPath}`, (route) => route.fulfill({ json: booking }));
       await page.route(`**/api${detailPath}/status`, async (route) => {
         patches++;
         expect(route.request().method()).toBe('PATCH');
-        expect(route.request().headers().authorization).toBe('Bearer request-token');
+        await expectSessionRequest(route, 'request-token');
         expect(route.request().postDataJSON()).toEqual(confirm
           ? { to_status: 'confirmed' }
           : { to_status: 'cancelled', cancel_reason: 'rejected_by_owner' });
@@ -201,7 +202,7 @@ for (const width of [390, 1440]) {
       await page.route(`**/api${detailPath}/status`, async (route) => {
         const status = booking.status === 'confirmed' ? 'active' : 'completed';
         expect(route.request().method()).toBe('PATCH');
-        expect(route.request().headers().authorization).toBe('Bearer request-token');
+        await expectSessionRequest(route, 'request-token');
         expect(route.request().postDataJSON()).toEqual({ to_status: status });
         transitions.push(status);
         await pending;

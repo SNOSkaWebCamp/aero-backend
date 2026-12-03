@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectSessionRequest, setTestSession } from './authSupport';
 import type { BookingDetail, Equipment, EquipmentInput } from '../src/api/types';
 
 const ownerPath = '/owner/equipment';
@@ -17,7 +18,7 @@ const booking: BookingDetail = {
 };
 
 async function authorize(page: Page, role = 'owner') {
-  await page.addInitScript(() => sessionStorage.setItem('aero.accessToken', 'equipment-token'));
+  await setTestSession(page, 'equipment-token');
   await page.route('**/api/auth/me', (route) => route.fulfill({
     json: { id: role + '-1', email: 'test@example.com', name: 'Тест', role: { role_name: role } },
   }));
@@ -39,7 +40,7 @@ for (const { width, categoryId } of [
 
     await page.route('**/api/categories', (route) => route.fulfill({ json: [category] }));
     await page.route('**/api' + ownerPath, async (route) => {
-      expect(route.request().headers().authorization).toBe('Bearer equipment-token');
+      await expectSessionRequest(route, 'equipment-token');
       if (route.request().method() === 'GET') return route.fulfill({ json: listing ? [listing] : [] });
       expect(route.request().method()).toBe('POST');
       expect(route.request().postDataJSON()).toEqual(listingInput);
@@ -48,8 +49,8 @@ for (const { width, categoryId } of [
       listing = { ...equipment, category_id: categoryId };
       await route.fulfill({ status: 201, json: listing });
     });
-    await page.route('**/api' + ownerPath + '/' + equipment.id, (route) => {
-      expect(route.request().headers().authorization).toBe('Bearer equipment-token');
+    await page.route('**/api' + ownerPath + '/' + equipment.id, async (route) => {
+      await expectSessionRequest(route, 'equipment-token');
       if (route.request().method() === 'GET') return route.fulfill({ json: listing });
       expect(route.request().method()).toBe('PATCH');
       const body = route.request().postDataJSON();

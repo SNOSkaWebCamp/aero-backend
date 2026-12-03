@@ -33,9 +33,8 @@ export function AppLayout() {
   async function handleLogout() {
     setLogoutError(false);
     try {
-      await logout();
+      await logout(() => navigate(paths.catalog, { replace: true, flushSync: true }));
       main.current?.focus({ preventScroll: true });
-      navigate(paths.catalog, { replace: true });
     } catch {
       setLogoutError(true);
     }

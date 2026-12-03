@@ -1,11 +1,12 @@
 import { useState, type SubmitEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AuthError, type AuthField, type RegistrationRole } from '../../api/types';
+import { AuthError, type AuthChallenge, type AuthField, type RegistrationRole } from '../../api/types';
 import { useAuth } from '../../hooks/useAuth';
 import { authLink, paths } from '../../routes';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { RadioGroup, RadioGroupItem } from '../ui/RadioGroup';
+import { EmailCodeForm } from './EmailCodeForm';
 
 type FieldErrors = Partial<Record<AuthField, string>>;
 
@@ -27,6 +28,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [challenge, setChallenge] = useState<AuthChallenge | null>(null);
   const [role, setRole] = useState<RegistrationRole>('renter');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState('');
@@ -82,11 +84,11 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     setBusy(true);
     try {
       const credentials = { email: normalizedEmail, password };
-      if (registering) {
-        await register({ ...credentials, name: normalizedName, role });
-      } else {
-        await login(credentials);
-      }
+      const nextChallenge = registering
+        ? await register({ ...credentials, name: normalizedName, role })
+        : await login(credentials);
+      setPassword('');
+      setChallenge(nextChallenge);
     } catch (error) {
       const code = error instanceof AuthError ? error.code : 'unavailable';
       switch (code) {
@@ -116,9 +118,8 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           }
           break;
         }
-        case 'registered_sign_in_failed':
-          setPassword('');
-          setFormError('Аккаунт создан. Войдите по email и паролю.');
+        case 'rate_limited':
+          setFormError('Слишком много запросов на отправку кода. Попробуйте позже.');
           break;
         default:
           setFormError('Сервис авторизации недоступен. Попробуйте ещё раз позже.');
@@ -126,6 +127,10 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (challenge) {
+    return <EmailCodeForm initial={challenge} onBack={() => setChallenge(null)} />;
   }
 
   return (

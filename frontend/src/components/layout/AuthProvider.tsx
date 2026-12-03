@@ -30,14 +30,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         sessionStatus,
         retrySession: () => setSessionStatus('checking'),
         session,
-        async login(input) {
-          setSession(await authClient.login(input));
+        login: authClient.login,
+        register: authClient.register,
+        resend: authClient.resend,
+        async verify(challengeId, code) {
+          await authClient.verify(challengeId, code);
+          setSessionStatus('checking');
         },
-        async register(input) {
-          setSession(await authClient.register(input));
-        },
-        async logout() {
+        async logout(onSuccess) {
           await authClient.logout();
+          await onSuccess();
           setSession(null);
         },
       }}

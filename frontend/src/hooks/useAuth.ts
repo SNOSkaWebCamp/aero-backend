@@ -1,13 +1,11 @@
 import { createContext, useContext } from 'react';
-import type { Credentials, Registration, Session } from '../api/types';
+import type { AuthClient, Session } from '../api/types';
 
-export interface AuthContextValue {
+export interface AuthContextValue extends Pick<AuthClient, 'login' | 'register' | 'verify' | 'resend'> {
   sessionStatus: 'checking' | 'ready' | 'unavailable';
   retrySession(): void;
   session: Session | null;
-  login(input: Credentials): Promise<void>;
-  register(input: Registration): Promise<void>;
-  logout(): Promise<void>;
+  logout(onSuccess: () => void | Promise<void>): Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

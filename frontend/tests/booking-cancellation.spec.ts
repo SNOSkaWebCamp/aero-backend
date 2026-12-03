@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectSessionRequest, setTestSession } from './authSupport';
 import { mockCategories, mockEquipment } from '../dev/mockCatalog';
 import type { BookingDetail } from '../src/api/types';
 
@@ -16,7 +17,7 @@ const history = (page: Page) => page.getByRole('heading', { name: 'Истори�
 const cancel = (page: Page) => page.getByRole('button', { name: 'Отменить заявку', exact: true });
 
 async function authorize(page: Page, role: 'owner' | 'renter') {
-  await page.addInitScript(() => sessionStorage.setItem('aero.accessToken', 'test-token'));
+  await setTestSession(page, 'test-token');
   await page.route('**/api/auth/me', (route) => route.fulfill({
     json: { id: role === 'owner' ? item.owner_id : sent.renter_id, email: 'test@example.com', name: 'Тест', role: { role_name: role } },
   }));
@@ -49,7 +50,7 @@ for (const [role, status, width] of [
     await page.route('**/api' + detail + '/status', async (route) => {
       writes++;
       expect(route.request().method()).toBe('PATCH');
-      expect(route.request().headers().authorization).toBe('Bearer test-token');
+      await expectSessionRequest(route, 'test-token');
       expect(route.request().postDataJSON()).toEqual({ to_status: 'cancelled', cancel_reason: reason });
       await pending;
       booking = {

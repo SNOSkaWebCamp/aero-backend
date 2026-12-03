@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { enterEmailCode, expiredSessionCookie, mockEmailLogin, readTestSession, setTestSession } from './authSupport';
 
-const tokenKey = 'aero.accessToken';
 const protectedUrl = '/bookings?filter=active#list';
 const profile = {
   id: '227679e2-f93a-4195-9302-74ebf6b2adcd',
@@ -10,34 +10,29 @@ const profile = {
   created_at: '2026-11-30T00:00:00Z',
 };
 
-test.beforeEach(async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate((key) => sessionStorage.setItem(key, 'test-session'), tokenKey);
-});
-
 test('401 clears the token and preserves the complete return URL', async ({ page }) => {
-  await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401 }));
+  await setTestSession(page, 'test-session');
+  await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401, headers: { 'Set-Cookie': expiredSessionCookie } }));
   await page.goto(protectedUrl);
   await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('next')).toBe(protectedUrl);
-  expect(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey)).toBeNull();
+  expect(await readTestSession(page)).toBeUndefined();
 });
 
 test('administrator can sign in and restore the session without opening role-specific sections', async ({ page }) => {
-  await page.evaluate((key) => sessionStorage.removeItem(key), tokenKey);
   const admin = {
     ...profile,
     name: 'Тестовый администратор',
     email: 'admin@example.com',
     role: { role_id: 3, role_name: 'admin' },
   };
-  await page.route('**/api/auth/login', (route) => route.fulfill({ json: { access_token: 'admin-session' } }));
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: admin }));
+  await mockEmailLogin(page, admin, 'admin-session');
 
   await page.goto('/login?next=%2Fowner%2Frequests');
   await page.getByLabel('Email').fill(admin.email);
   await page.getByLabel('Пароль', { exact: true }).fill('test-password');
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await enterEmailCode(page);
   await expect(page).toHaveURL('/');
 
   await page.reload();
@@ -49,6 +44,7 @@ test('administrator can sign in and restore the session without opening role-spe
 
 for (const failure of ['503', 'offline', 'timeout'] as const) {
   test(`${failure} preserves the session until retry succeeds`, async ({ page }) => {
+    await setTestSession(page, 'test-session');
     let available = true;
     await page.route('**/api/auth/me', (route) => {
       if (available) return route.fulfill({ json: profile });
@@ -65,7 +61,7 @@ for (const failure of ['503', 'offline', 'timeout'] as const) {
     const retry = page.getByRole('button', { name: 'Повторить' });
     await expect(retry).toBeVisible({ timeout: 15000 });
     await expect(page).toHaveURL(protectedUrl);
-    expect(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey)).toBe('test-session');
+    expect((await readTestSession(page))?.value).toBe('test-session');
 
     available = true;
     await retry.click();

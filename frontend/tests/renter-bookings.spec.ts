@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enterEmailCode, expectSessionRequest, mockEmailLogin, readTestSession, setTestSession } from './authSupport';
 import type { BookingDetail } from '../src/api/types';
 import { mockCategories, mockEquipment, mockEquipmentList } from '../dev/mockCatalog';
 
@@ -32,7 +33,7 @@ const listApi = /\/api\/bookings(?:\?.*)?$/;
 const detail = `/bookings/${sent.id}`;
 
 async function authorize(page: Page, role = 'renter') {
-  await page.addInitScript(() => sessionStorage.setItem('aero.accessToken', 'booking-token'));
+  await setTestSession(page, 'booking-token');
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { ...renter, role: { role_name: role } } }));
 }
 
@@ -44,11 +45,10 @@ for (const width of [390, 1440]) {
     await page.route(`**/api${card}`, (route) => route.fulfill({ json: item }));
     await page.route(`**/api${card}/busy-ranges`, (route) => route.fulfill({ json: [] }));
     await page.route('**/api/categories', (route) => route.fulfill({ json: mockCategories }));
-    await page.route('**/api/auth/me', (route) => route.fulfill({ json: renter }));
-    await page.route('**/api/auth/login', (route) => route.fulfill({ json: { access_token: 'booking-token' } }));
+    await mockEmailLogin(page, renter, 'booking-token');
     let created = false;
     await page.route(listApi, async (route) => {
-      expect(route.request().headers().authorization).toBe('Bearer booking-token');
+      await expectSessionRequest(route, 'booking-token');
       if (route.request().method() === 'POST') {
         expect(route.request().postDataJSON()).toEqual(input);
         created = true;
@@ -58,8 +58,8 @@ for (const width of [390, 1440]) {
         await route.fulfill({ json: created ? [sent] : [] });
       }
     });
-    await page.route(`**/api${detail}`, (route) => {
-      expect(route.request().headers().authorization).toBe('Bearer booking-token');
+    await page.route(`**/api${detail}`, async (route) => {
+      await expectSessionRequest(route, 'booking-token');
       return route.fulfill({ json: sent });
     });
 
@@ -71,6 +71,7 @@ for (const width of [390, 1440]) {
     await page.getByLabel('Email', { exact: true }).fill(renter.email);
     await page.getByLabel('Пароль', { exact: true }).fill('test-password');
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await enterEmailCode(page);
     await expect(page).toHaveURL(`${card}?from=${input.start_date}&to=${input.end_date}#booking`);
     await page.getByRole('button', { name: 'Отправить заявку' }).click();
     await page.getByRole('region', { name: 'Заявка отправлена' }).getByRole('link', { name: 'Мои заявки' }).click();
@@ -135,7 +136,7 @@ for (const width of [390, 1440]) {
     await panel.getByRole('button', { name: 'Выйти' }).click();
     await expect(page).toHaveURL('/');
     await expect(header.getByRole('link', { name: 'Войти' })).toBeVisible();
-    expect(await page.evaluate(() => sessionStorage.getItem('aero.accessToken'))).toBeNull();
+    expect(await readTestSession(page)).toBeUndefined();
   });
 }
 
