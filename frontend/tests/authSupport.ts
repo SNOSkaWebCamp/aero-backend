@@ -1,6 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test';
 
 export const expiredSessionCookie = 'aero_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0';
+const challengeId = '10000000-0000-4000-8000-000000000020';
 const code = '123456';
 
 export async function setTestSession(page: Page, token: string) {
@@ -35,13 +36,13 @@ export async function mockEmailLogin<T extends { email: string }>(page: Page, pr
   await page.route('**/api/auth/login', (route) => route.fulfill({
     status: 202,
     json: {
-      challenge_id: 'test-challenge', email: profile.email,
+      challenge_id: challengeId, email: profile.email,
       expires_at: new Date(Date.now() + 300_000).toISOString(),
       resend_at: new Date(Date.now() + 60_000).toISOString(),
     },
   }));
   await page.route('**/api/auth/verify', (route) => {
-    expect(route.request().postDataJSON()).toEqual({ challenge_id: 'test-challenge', code });
+    expect(route.request().postDataJSON()).toEqual({ challenge_id: challengeId, code });
     expect(route.request().headers()['x-aero-request']).toBe('1');
     return route.fulfill({
       status: 204,

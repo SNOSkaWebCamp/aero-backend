@@ -1,5 +1,5 @@
 import { dateTime, rentalDays } from '../dates';
-import { isBookingStatus, isCategoryId, type BookingDetail, type BookingHistoryEntry, type BookingReadResult, type BookingSummary } from './types';
+import { isBookingStatus, isUuid, type BookingDetail, type BookingHistoryEntry, type BookingReadResult, type BookingSummary } from './types';
 import { AuthError, type AuthChallenge, type AuthClient, type AuthField, type BookingCreate, type BookingReceipt, type BookingResult, type BusyDateRange, type Category, type Equipment, type EquipmentImage, type EquipmentPage, type EquipmentInput, type Session } from './types';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -85,7 +85,7 @@ async function beginChallenge(path: string, input: object): Promise<AuthChalleng
 
   const body = await readJson(response);
   if (
-    !isRecord(body) || typeof body.challenge_id !== 'string' || typeof body.email !== 'string' ||
+    !isRecord(body) || !isUuid(body.challenge_id) || typeof body.email !== 'string' ||
     typeof body.expires_at !== 'string' || !Number.isFinite(Date.parse(body.expires_at)) ||
     typeof body.resend_at !== 'string' || !Number.isFinite(Date.parse(body.resend_at))
   ) {
@@ -134,16 +134,15 @@ function isEquipmentImage(value: unknown): value is EquipmentImage {
 
 function isEquipment(value: unknown): value is Equipment {
   return isRecord(value) && typeof value.id === 'string' && typeof value.owner_id === 'string' &&
-    (value.owner_name == null || typeof value.owner_name === 'string') &&
-    isCategoryId(value.category_id) && typeof value.title === 'string' &&
+    isUuid(value.category_id) && typeof value.title === 'string' &&
     (value.description === null || typeof value.description === 'string') &&
     isMoney(value.price_per_day) && isMoney(value.deposit) &&
     typeof value.is_active === 'boolean' && typeof value.created_at === 'string' &&
-    (value.images === undefined || (Array.isArray(value.images) && value.images.every(isEquipmentImage)));
+    Array.isArray(value.images) && value.images.every(isEquipmentImage);
 }
 
 function isCategory(value: unknown): value is Category {
-  return isRecord(value) && isCategoryId(value.id) &&
+  return isRecord(value) && isUuid(value.id) &&
     typeof value.name === 'string' && typeof value.slug === 'string';
 }
 
@@ -162,23 +161,23 @@ function isBookingReceipt(value: unknown): value is BookingReceipt {
 
 function isBookingSummary(value: unknown): value is BookingSummary {
   return isRecord(value) && isBookingStatus(value.status) &&
-    (value.equipment_title == null || typeof value.equipment_title === 'string') &&
-    (value.renter_name == null || typeof value.renter_name === 'string') &&
-    (value.cancel_reason == null || typeof value.cancel_reason === 'string') && isBookingReceipt(value);
+    typeof value.equipment_title === 'string' &&
+    typeof value.deposit_status === 'string' &&
+    (value.cancel_reason === null || typeof value.cancel_reason === 'string') && isBookingReceipt(value);
 }
 
 function isHistoryEntry(value: unknown): value is BookingHistoryEntry {
   return isRecord(value) && typeof value.id === 'string' && typeof value.to_status === 'string' &&
-    (value.from_status == null || typeof value.from_status === 'string') &&
-    (value.changed_by == null || typeof value.changed_by === 'string') &&
+    (value.from_status === null || typeof value.from_status === 'string') &&
+    (value.changed_by === null || typeof value.changed_by === 'string') &&
     (value.comment === null || typeof value.comment === 'string') &&
     typeof value.created_at === 'string' && Number.isFinite(Date.parse(value.created_at));
 }
 
 function isBookingDetail(value: unknown): value is BookingDetail {
   return isRecord(value) && isMoney(value.price_per_day) &&
-    (value.cancel_reason === null || typeof value.cancel_reason === 'string') &&
-    (value.deposit_status === undefined || typeof value.deposit_status === 'string') &&
+    typeof value.created_at === 'string' && typeof value.updated_at === 'string' &&
+    (value.expires_at === null || typeof value.expires_at === 'string') &&
     Array.isArray(value.status_history) && value.status_history.every(isHistoryEntry) && isBookingSummary(value);
 }
 
@@ -205,7 +204,7 @@ export const bookingClient = {
     const filter = isBookingStatus(status) ? status : null;
     const query = filter ? `?${new URLSearchParams({ status: filter })}` : '';
     return readAuthorized(`/bookings${query}`, signal, (body): body is BookingSummary[] =>
-      Array.isArray(body) && body.every((item) => isBookingSummary(item) && (!filter || item.status === filter)),
+      Array.isArray(body) && body.every((item) => isBookingDetail(item) && (!filter || item.status === filter)),
     );
   },
   detail(id: string, signal: AbortSignal) {
@@ -215,7 +214,7 @@ export const bookingClient = {
   },
   incomingRequests(_key: string, signal: AbortSignal) {
     return readAuthorized('/owner/requests', signal, (body): body is BookingSummary[] =>
-      Array.isArray(body) && body.every(isBookingSummary),
+      Array.isArray(body) && body.every(isBookingDetail),
     );
   },
   async decide(id: string, decision: BookingDecision) {
@@ -239,15 +238,13 @@ export const bookingClient = {
     });
     if (response.status === 401) return { status: 'unauthorized' };
     if (response.status === 409) return { status: 'busy' };
-    if (response.status === 422) return { status: 'period' };
-    if (response.status === 403) {
-      const body: unknown = await response.json().catch(() => null);
-      return { status: isRecord(body) && body.detail === 'own_equipment' ? 'own' : 'forbidden' };
-    }
+    if (response.status === 404) return { status: 'unavailable' };
+    if (response.status === 422) return { status: 'invalid' };
+    if (response.status === 403) return { status: 'forbidden' };
     if (!response.ok) throw new Error(`Booking HTTP ${response.status}`);
 
     const body = await readJson(response);
-    if (!isRecord(body) || body.status !== 'sent' || !isBookingReceipt(body) ||
+    if (!isRecord(body) || body.status !== 'sent' || !isBookingDetail(body) ||
       body.equipment_id !== input.equipment_id || body.renter_id !== renterId ||
       body.start_date !== input.start_date || body.end_date !== input.end_date) {
       throw new Error('Invalid booking receipt');

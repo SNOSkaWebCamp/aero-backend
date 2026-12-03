@@ -1,8 +1,9 @@
+import { bookingTimes, ownerId, renterId } from './bookingFixtures';
 import { expect, test } from '@playwright/test';
 import { expectSessionRequest, setTestSession } from './authSupport';
 import type { BookingDetail } from '../src/api/types';
 
-const detail = '/bookings/dispute-test';
+const detail = '/bookings/0b9a5262-9345-5803-9294-90ebd55c4a6f';
 const writtenAt = '2027-03-27T09:00:00Z';
 const comment = 'Перфоратор отключается во время работы.';
 
@@ -12,15 +13,16 @@ for (const openedBy of ['renter', 'owner'] as const) {
       await page.setViewportSize({ width, height: 900 });
       let role: 'renter' | 'owner' = openedBy;
       let booking: BookingDetail = {
-        id: 'dispute-test', renter_id: 'renter', equipment_id: 'equipment', equipment_title: 'Перфоратор Bosch',
+        ...bookingTimes,
+        id: '0b9a5262-9345-5803-9294-90ebd55c4a6f', renter_id: renterId, equipment_id: 'c762147b-cab9-4936-919c-858202f3f14e', equipment_title: 'Перфоратор Bosch',
         start_date: '2027-03-27', end_date: '2027-03-28', days: 2,
-        price_per_day: '2500.00', total_price: '5000.00', deposit_amount: '10000.00', deposit_status: 'held',
+        price_per_day: '2500.00', total_price: '5000.00', deposit_amount: '10000.00', deposit_status: 'pending',
         status: 'confirmed', cancel_reason: null, status_history: [],
       };
       let writes = 0;
       await setTestSession(page, 'test-token');
       await page.route('**/api/auth/me', (route) => route.fulfill({
-        json: { id: role, name: 'Тест', email: 'test@example.com', role: { role_name: role } },
+        json: { id: role === 'owner' ? ownerId : renterId, name: 'Тест', email: 'test@example.com', role: { role_name: role } },
       }));
       await page.route('**/api' + detail, (route) => route.fulfill({ json: booking }));
       await page.route(/\/api\/bookings(?:\?.*)?$/, (route) => {
@@ -43,11 +45,11 @@ for (const openedBy of ['renter', 'owner'] as const) {
         booking = {
           ...booking, status: 'dispute',
           status_history: [{
-            id: 'opened', from_status: 'active', to_status: 'dispute', changed_by: role,
+            id: crypto.randomUUID(), from_status: 'active', to_status: 'dispute', changed_by: role === 'owner' ? ownerId : renterId,
             comment: 'Принято сервером: ' + comment, created_at: writtenAt,
           }],
         };
-        return route.fulfill({ status: 204 });
+        return route.fulfill({ json: booking });
       });
 
       const trigger = page.getByRole('button', { name: 'Открыть спор', exact: true });
@@ -57,7 +59,7 @@ for (const openedBy of ['renter', 'owner'] as const) {
       await page.goto(detail);
       await expect(page.getByText('Подтверждена', { exact: true })).toBeVisible();
       await expect(trigger).toHaveCount(0);
-      booking = { ...booking, status: 'active' };
+      booking = { ...booking, deposit_status: 'held', status: 'active' };
       await page.reload();
       await trigger.press('Enter');
       await expect(modal).toBeVisible();

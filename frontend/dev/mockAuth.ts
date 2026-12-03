@@ -1,7 +1,7 @@
 import { randomUUID, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Plugin } from 'vite';
-import type { RegistrationRole } from '../src/api/types';
+import { isUuid, type RegistrationRole } from '../src/api/types';
 
 const hashPassword = promisify<string, string, number, Buffer>(scrypt);
 const sessionCookie = 'aero_session';
@@ -20,10 +20,11 @@ interface Account {
 }
 
 // Vite development middleware. The initial verification code is 123456.
-export function mockAuth(): Plugin {
+export function mockAuth(clock = Date.now): Plugin {
   const accounts = new Map<string, Account>();
   const tokens = new Map<string, string>();
-  const challenges = new Map<string, { account: Account; registration: boolean; code: string }>();
+  const sendLimits = new Map<string, { started: number; count: number }>();
+  const challenges = new Map<string, { account: Account; registration: boolean; code: string; created: number; sent: number; attempts: number }>();
 
   return {
     name: 'aero-mock-auth',
@@ -35,8 +36,24 @@ export function mockAuth(): Plugin {
           res.end(JSON.stringify(body));
         }
 
-        function issue(challengeId: string, email: string) {
-          const now = Date.now();
+        function issue(challengeId: string, email: string, resend = false) {
+          const now = clock();
+          const keys = [`email:${email}`, `ip:${req.socket.remoteAddress}`];
+          const windows = keys.map(key => {
+            const previous = sendLimits.get(key);
+            return previous && previous.started + 900_000 > now ? previous : { started: now, count: 0 };
+          });
+          if (windows[0].count >= 5 || windows[1].count >= 30) {
+            if (!resend) challenges.delete(challengeId);
+            return reply(429, {});
+          }
+          keys.forEach((key, index) => {
+            windows[index].count++;
+            sendLimits.set(key, windows[index]);
+          });
+          const challenge = challenges.get(challengeId)!;
+          challenge.sent = now;
+          if (resend) challenge.code = challenge.code === '123456' ? '654321' : '123456';
           return reply(202, {
             challenge_id: challengeId, email,
             expires_at: new Date(now + 300_000).toISOString(),
@@ -51,6 +68,9 @@ export function mockAuth(): Plugin {
         }
         if (req.method !== 'POST') return reply(404, {});
 
+        if ((req.url === '/verify' || req.url === '/logout') && req.headers['x-aero-request'] !== '1') {
+          return reply(403, {});
+        }
         if (req.url === '/logout') {
           if (token) tokens.delete(token);
           res.writeHead(204, { 'Set-Cookie': sessionCookie + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' });
@@ -68,15 +88,22 @@ export function mockAuth(): Plugin {
         if (!input || typeof input !== 'object') return reply(422, {});
 
         if (req.url === '/verify' || req.url === '/resend') {
+          if (!isUuid(input.challenge_id)) return reply(422, {});
           const challenge = challenges.get(input.challenge_id);
-          if (!challenge) return reply(410, {});
+          if (!challenge || clock() >= challenge.created + 1_800_000) return reply(410, {});
+          if (!challenge.attempts) return reply(429, {});
           const { account, registration } = challenge;
           const { email } = account.user;
           if (req.url === '/resend') {
-            challenge.code = challenge.code === '123456' ? '654321' : '123456';
-            return issue(input.challenge_id, email);
+            if (clock() < challenge.sent + 60_000) return reply(429, {});
+            return issue(input.challenge_id, email, true);
           }
-          if (input.code !== challenge.code) return reply(400, {});
+          if (typeof input.code !== 'string' || !/^\d{6}$/.test(input.code)) return reply(422, {});
+          if (clock() >= challenge.sent + 300_000) return reply(410, {});
+          if (input.code !== challenge.code) {
+            challenge.attempts--;
+            return reply(challenge.attempts ? 400 : 429, {});
+          }
           if (registration && accounts.has(email)) return reply(409, {});
           if (registration) accounts.set(email, account);
           challenges.delete(input.challenge_id);
@@ -99,13 +126,13 @@ export function mockAuth(): Plugin {
           if (accounts.has(email)) return reply(409, {});
           const user = profile(name, email, role);
           const hash = await hashPassword(input.password, user.id, 32);
-          challenges.set(challengeId, { account: { user, hash }, registration: true, code: '123456' });
+          challenges.set(challengeId, { account: { user, hash }, registration: true, code: '123456', attempts: 5, created: clock(), sent: 0 });
         } else if (req.url === '/login') {
           const account = accounts.get(email);
           if (!account || !account.hash.equals(await hashPassword(input.password, account.user.id, 32))) {
             return reply(401, {});
           }
-          challenges.set(challengeId, { account, registration: false, code: '123456' });
+          challenges.set(challengeId, { account, registration: false, code: '123456', attempts: 5, created: clock(), sent: 0 });
         } else {
           return reply(404, {});
         }

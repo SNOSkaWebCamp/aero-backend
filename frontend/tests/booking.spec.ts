@@ -1,3 +1,4 @@
+import { bookingTimes, renterId } from './bookingFixtures';
 import { expect, test } from '@playwright/test';
 import { expectSessionRequest, setTestSession } from './authSupport';
 import { mockCategories, mockEquipment } from '../dev/mockCatalog';
@@ -6,8 +7,13 @@ const item = mockEquipment[0];
 const card = `/equipment/${item.id}`;
 const input = { equipment_id: item.id, start_date: '2027-03-27', end_date: '2027-03-28' };
 const selection = `${card}?from=${input.start_date}&to=${input.end_date}#booking`;
-const renter = { id: 'renter-test', name: 'Арендатор', email: 'renter@example.com', role: { role_name: 'renter' } };
-const receipt = { ...input, renter_id: renter.id, id: 'booking-test', status: 'sent', days: 2, total_price: '6200.50', deposit_amount: '8000.00' };
+const renter = { id: renterId, name: 'Арендатор', email: 'renter@example.com', role: { role_name: 'renter' } };
+const receipt = {
+  ...bookingTimes,
+  ...input, deposit_status: 'none', equipment_title: item.title, cancel_reason: null, status_history: [],
+  price_per_day: '3100.25', renter_id: renter.id, id: '547f906c-8c12-43c3-992a-2debb177a3b9', status: 'sent',
+  days: 2, total_price: '6200.50', deposit_amount: '8000.00',
+};
 const endpoint = '**/api/bookings';
 
 test.use({ timezoneId: 'Europe/Berlin' });
@@ -67,15 +73,16 @@ for (const width of [390, 1440]) {
     await confirmation.getByRole('link', { name: 'Мои заявки' }).click();
     await expect(page).toHaveURL('/bookings');
     await expect(page.getByRole('heading', { name: 'Мои заявки' })).toBeVisible();
-    await expect(page.getByRole('link', { name: `Оборудование ${item.id}` })).toBeVisible();
+    await expect(page.getByRole('link', { name: item.title })).toBeVisible();
     expect(requests).toBe(1);
   });
 }
 
 for (const [status, detail, message] of [
   [409, 'dates_busy', 'Эти даты уже заняты.'],
-  [422, [{ loc: ['body'], msg: 'Value error, Максимальный срок аренды — 14 суток' }], 'Сервер отклонил период аренды.'],
-  [403, 'own_equipment', 'Своё оборудование нельзя забронировать.'],
+  [422, [{ loc: ['body'], msg: 'Value error, Максимальный срок аренды — 14 суток' }], 'Сервер отклонил заявку.'],
+  [422, 'Нельзя бронировать собственную технику', 'Проверьте данные бронирования.'],
+  [404, 'Техника не найдена или недоступна для бронирования', 'Объявление больше недоступно.'],
   [403, 'forbidden', 'Для этого аккаунта бронирование недоступно.'],
 ] as const) {
   test(`отказ API ${status}: ${message}`, async ({ page }) => {
@@ -86,7 +93,8 @@ for (const [status, detail, message] of [
     await expect(page.getByRole('alert')).toContainText(message);
     await expect(page).toHaveURL(selection);
     await expect(send).toBeDisabled();
-    if (status !== 403) {
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith('aero.booking.pending:')))).toEqual([]);
+    if (status === 409 || status === 422) {
       await page.getByRole('button', { name: /^30 марта/ }).click();
       await page.getByRole('button', { name: /^31 марта/ }).click();
       await page.route(endpoint, (route) => route.fulfill({
@@ -121,7 +129,7 @@ test('истёкшая сессия: вход с сохранённым пери
   expect(new URL(page.url()).searchParams.get('next')).toBe(selection);
 });
 
-for (const failure of ['lost', 'server-error', 'invalid-receipt'] as const) {
+for (const failure of ['lost', 'timeout', 'server-error', 'invalid-receipt'] as const) {
   test(`неизвестный результат ${failure}: сохранение дат и блокировка повтора`, async ({ page }) => {
     let requests = 0;
     await page.route(endpoint, async (route) => {
@@ -130,6 +138,7 @@ for (const failure of ['lost', 'server-error', 'invalid-receipt'] as const) {
         return;
       }
       requests++;
+      if (failure === 'timeout') return;
       if (failure === 'lost') await route.abort('connectionreset');
       else if (failure === 'server-error') await route.fulfill({ status: 503 });
       else await route.fulfill({ status: 201, json: { ...receipt, deposit_amount: null } });
@@ -138,7 +147,7 @@ for (const failure of ['lost', 'server-error', 'invalid-receipt'] as const) {
     await page.getByRole('button', { name: 'Отправить заявку' }).click();
     for (const reload of [false, true]) {
       if (reload) await page.reload();
-      await expect(page.getByRole('alert')).toContainText('Заявка могла быть создана.');
+      await expect(page.getByRole('alert')).toContainText('Заявка могла быть создана.', { timeout: 15000 });
       await expect(page).toHaveURL(selection);
       await expect(page.getByRole('button', { name: 'Отправить заявку' })).toHaveCount(0);
     }

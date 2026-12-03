@@ -1,12 +1,14 @@
+import { bookingTimes, ownerId, renterId } from './bookingFixtures';
 import { expect, test, type Page } from '@playwright/test';
 import { expectSessionRequest, setTestSession } from './authSupport';
 import type { BookingDetail } from '../src/api/types';
 
 const sent: BookingDetail = {
-  id: 'request-1', equipment_id: 'tool-1', equipment_title: 'Перфоратор Bosch', renter_id: 'renter-1',
-  renter_name: 'Иван П.', status: 'sent', start_date: '2027-03-27', end_date: '2027-03-28', days: 2,
+  ...bookingTimes,
+  deposit_status: 'none', id: '34beb3f0-6ff2-5972-87c1-f7424dcc08f6', equipment_id: '9e82ceb0-4e34-5f8c-ba48-bb9cdc1536ed', equipment_title: 'Перфоратор Bosch', renter_id: renterId,
+  status: 'sent', start_date: '2027-03-27', end_date: '2027-03-28', days: 2,
   price_per_day: '2500.00', total_price: '5000.00', deposit_amount: '10000.00', cancel_reason: null,
-  status_history: [{ id: 'sent', to_status: 'sent', comment: null, created_at: '2027-03-26T08:00:00Z' }],
+  status_history: [{ id: crypto.randomUUID(), changed_by: renterId, from_status: null, to_status: 'sent', comment: null, created_at: '2027-03-26T08:00:00Z' }],
 };
 const listPath = '/owner/requests';
 const detailPath = `/bookings/${sent.id}`;
@@ -14,7 +16,7 @@ const detailPath = `/bookings/${sent.id}`;
 async function authorize(page: Page, role = 'owner') {
   await setTestSession(page, 'request-token');
   await page.route('**/api/auth/me', (route) => route.fulfill({
-    json: { id: role + '-1', email: 'test@example.com', name: 'Тест', role: { role_name: role } },
+    json: { id: role === 'owner' ? ownerId : renterId, email: 'test@example.com', name: 'Тест', role: { role_name: role } },
   }));
 }
 
@@ -22,9 +24,10 @@ function updated(status: 'confirmed' | 'cancelled', reason: string | null = null
   return {
     ...sent,
     status,
+    deposit_status: status === 'confirmed' ? 'pending' : 'none',
     cancel_reason: reason,
     status_history: [...sent.status_history, {
-      id: 'server-event', to_status: status, comment: 'Событие с сервера', created_at: '2027-03-26T10:00:00Z',
+      id: crypto.randomUUID(), changed_by: ownerId, from_status: 'sent', to_status: status, comment: 'Событие с сервера', created_at: '2027-03-26T10:00:00Z',
     }],
   };
 }
@@ -53,13 +56,13 @@ for (const width of [390, 1440]) {
           : { to_status: 'cancelled', cancel_reason: 'rejected_by_owner' });
         await pending;
         booking = confirm ? updated('confirmed') : updated('cancelled', 'rejected_by_owner');
-        await route.fulfill({ status: 204 });
+        await route.fulfill({ json: booking });
       });
 
       await page.goto(listPath);
       const view = page.getByRole(mobile ? 'list' : 'table', { name: 'Входящие заявки' });
       await expect(view.getByText('Ожидает решения')).toBeVisible();
-      await expect(view.getByText('Иван П.')).toBeVisible();
+      await expect(view.getByText(sent.renter_id)).toBeVisible();
       await expect(view.getByText('5 000 ₽')).toBeVisible();
       await expect(view.getByText('10 000 ₽')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -187,7 +190,7 @@ for (const width of [390, 1440]) {
       let role = 'owner';
       await authorize(page);
       await page.route('**/api/auth/me', (route) => route.fulfill({
-        json: { id: role + '-1', email: 'test@example.com', name: 'Тест', role: { role_name: role } },
+        json: { id: role === 'owner' ? ownerId : renterId, email: 'test@example.com', name: 'Тест', role: { role_name: role } },
       }));
       let booking: BookingDetail = {
         ...updated('confirmed'),
@@ -211,11 +214,11 @@ for (const width of [390, 1440]) {
           status,
           deposit_status: hasDeposit ? (status === 'active' ? 'held' : 'returned') : 'none',
           status_history: [...booking.status_history, {
-            id: status, to_status: status, comment: `Сервер: ${status}`,
+            id: crypto.randomUUID(), changed_by: ownerId, from_status: booking.status, to_status: status, comment: `Сервер: ${status}`,
             created_at: status === 'active' ? '2027-03-27T10:00:00Z' : '2027-03-28T10:00:00Z',
           }],
         };
-        return route.fulfill({ status: 204 });
+        return route.fulfill({ json: booking });
       });
 
       await page.goto(detailPath);

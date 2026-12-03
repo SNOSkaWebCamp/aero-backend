@@ -15,5 +15,5 @@ export function bookingPeriod(booking: Pick<BookingSummary, 'start_date' | 'end_
 }
 
 export function bookingEquipment(booking: BookingSummary) {
-  return booking.equipment_title?.trim() || `Оборудование ${booking.equipment_id}`;
+  return booking.equipment_title.trim() || `Оборудование ${booking.equipment_id}`;
 }

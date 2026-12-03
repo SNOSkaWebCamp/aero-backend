@@ -123,7 +123,7 @@ test.describe('каталог на 1440 px', () => {
     const filteredRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has('start_date'));
     await filters.getByRole('button', { name: 'Применить' }).click();
     expect(Object.fromEntries(new URL((await filteredRequest).url()).searchParams)).toEqual({
-      category_id: '1', min_price: '750.50', max_price: '2500',
+      category_id: mockCategories[0].id, min_price: '750.50', max_price: '2500',
       start_date: mockBusyRange.start_date, end_date: mockBusyRange.start_date, page: '1', size: '6',
     });
     await expect(page.getByText('Найдено 2 объявления')).toBeVisible();
@@ -243,7 +243,7 @@ test.describe('каталог на 390 px', () => {
     await dialog.getByLabel('Цена от, ₽').fill('');
     await dialog.getByRole('button', { name: 'Применить' }).click();
     await expect(dialog).toBeHidden();
-    await expect(page).toHaveURL(/category_id=4&category_id=5&max_price=1500/);
+    await expect(page).toHaveURL(new RegExp(`category_id=${mockCategories[3].id}&category_id=${mockCategories[4].id}&max_price=1500`));
     await expect(page.getByRole('heading', { name: mockEquipment[8].title })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Подробнее/ })).toHaveCount(1);
 
@@ -339,3 +339,12 @@ for (const width of [390, 1120]) {
     await expect(page).toHaveURL(/min_price=500&start_date=2027-03-28&end_date=2027-03-29/);
   });
 }
+
+test('старая категория сохраняет остальные фильтры', async ({ page }) => {
+  const request = page.waitForRequest(req => req.url().includes('/api/equipment?'));
+  await page.goto('/?category_id=1&category_id=' + mockCategories[0].id + '&max_price=1000');
+  const params = new URL((await request).url()).searchParams;
+  expect(params.getAll('category_id')).toEqual([mockCategories[0].id]);
+  expect(params.get('max_price')).toBe('1000');
+  await expect(page.getByRole('heading', { name: mockEquipment[3].title })).toBeVisible();
+});

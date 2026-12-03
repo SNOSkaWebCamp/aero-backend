@@ -2,11 +2,11 @@ import type { Plugin } from 'vite';
 import type { BusyDateRange, Category, Equipment, EquipmentPage } from '../src/api/types';
 
 export const mockCategories: Category[] = [
-  { id: 1, name: 'Электроинструменты', slug: 'power-tools' },
-  { id: 2, name: 'Строительная техника', slug: 'construction' },
-  { id: 3, name: 'Садовая техника', slug: 'garden' },
-  { id: 4, name: 'Генераторы', slug: 'generators' },
-  { id: 5, name: 'Другое', slug: 'other' },
+  { id: '10000000-0000-4000-8000-000000000001', name: 'Электроинструменты', slug: 'power-tools' },
+  { id: '10000000-0000-4000-8000-000000000002', name: 'Строительная техника', slug: 'construction' },
+  { id: '10000000-0000-4000-8000-000000000003', name: 'Садовая техника', slug: 'garden' },
+  { id: '10000000-0000-4000-8000-000000000004', name: 'Генераторы', slug: 'generators' },
+  { id: '10000000-0000-4000-8000-000000000005', name: 'Другое', slug: 'other' },
 ];
 
 const examples = [
@@ -31,7 +31,8 @@ export const mockEquipment: Equipment[] = examples.map(([title, category_id, pri
   owner_id: '00000000-0000-4000-8000-000000000099',
   title,
   description: index === 0 ? 'Перфоратор для сверления бетона и кирпича. Подходит для монтажных и ремонтных работ.' : null,
-  category_id,
+  category_id: mockCategories[category_id - 1].id,
+  images: [],
   price_per_day,
   deposit,
   is_active: index < examples.length - 1,

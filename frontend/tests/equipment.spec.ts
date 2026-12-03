@@ -1,3 +1,4 @@
+import { renterId } from './bookingFixtures';
 import { expect, test } from '@playwright/test';
 import { enterEmailCode, mockEmailLogin } from './authSupport';
 import { mockCategories, mockEquipment } from '../dev/mockCatalog';
@@ -19,7 +20,7 @@ for (const width of [390, 905, 1440]) {
   test(`выбор дат и возврат после входа на ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 1024 });
     await mockEmailLogin(
-      page, { id: 'renter-test', email: 'renter@example.com', name: 'Арендатор', role: { role_name: 'renter' } }, 'equipment-test',
+      page, { id: renterId, email: 'renter@example.com', name: 'Арендатор', role: { role_name: 'renter' } }, 'equipment-test',
     );
     await page.goto(card);
     const booking = page.getByRole('region', { name: 'Бронирование' });

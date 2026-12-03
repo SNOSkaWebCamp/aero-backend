@@ -4,7 +4,7 @@
 
 ## Запуск
 
-Понадобятся Node.js 22.12+ и pnpm 11.
+Команды pnpm выполняйте из `frontend/`. Понадобятся Node.js 22.12+ и pnpm 11.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -28,12 +28,14 @@ pnpm exec playwright install chromium --only-shell
 pnpm test:auth
 ```
 
-Для прогона этапов 01–09 Playwright открывает production-сборку и подменяет ответы API в браузере. Сценарии охватывают каталог, бронирование, кабинеты, объявления, переходы состояний и клавиатурную навигацию.
+Для тестов каталога и кабинетов Playwright открывает production preview на порту 5185 и подменяет ответы API в браузере. Сценарии охватывают каталог, бронирование, кабинеты, объявления, переходы состояний и клавиатурную навигацию.
 
 ```sh
 pnpm build
 pnpm exec playwright test --config playwright.catalog.config.ts --workers=2
 ```
+
+Сквозная проверка заявки через FastAPI выполняется на 5173 по [инструкции локального демо](../README.md#демо-данные-и-аккаунты).
 
 ## Подключение API
 
@@ -52,7 +54,7 @@ pnpm exec playwright test --config playwright.catalog.config.ts --workers=2
 
 После потери ответа на создание заявки повтор для этого объявления блокируется в текущей вкладке. Для безопасного повтора нужен подтверждённый сервером контракт.
 
-При размещении сборки настройте переадресацию маршрутов React на `index.html` и прокси `/api` на backend под тем же origin. Для HTTPS включите `SESSION_COOKIE_SECURE=true` на бэкенде.
+При размещении сборки настройте переадресацию маршрутов React на `index.html` и прокси `/api` и `/uploads` на backend под тем же origin. Для HTTPS включите `SESSION_COOKIE_SECURE=true` на бэкенде.
 
 ```sh
 pnpm run typecheck

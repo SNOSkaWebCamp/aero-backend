@@ -1,18 +1,20 @@
+import { bookingTimes, ownerId, renterId } from './bookingFixtures';
 import { expect, test, type Page } from '@playwright/test';
 import { expectSessionRequest, setTestSession } from './authSupport';
 import type { BookingDetail, Equipment, EquipmentInput } from '../src/api/types';
 
 const ownerPath = '/owner/equipment';
-const categories = [{ id: 2, name: 'Электроинструменты', slug: 'power-tools' }];
+const categories = [{ id: '10000000-0000-4000-8000-000000000002', name: 'Электроинструменты', slug: 'power-tools' }];
 const input: EquipmentInput = {
   title: 'Шуруповёрт DeWalt', description: 'Для монтажа и сверления.',
-  category_id: 2, price_per_day: '2000.50', deposit: '0',
+  category_id: categories[0].id, price_per_day: '2000.50', deposit: '0',
 };
 const equipment: Equipment = {
-  ...input, id: 'tool-1', owner_id: 'owner-1', is_active: true, created_at: '2026-12-01T08:00:00Z',
+  ...input, images: [], id: '9e82ceb0-4e34-5f8c-ba48-bb9cdc1536ed', owner_id: ownerId, is_active: true, created_at: '2026-12-01T08:00:00Z',
 };
 const booking: BookingDetail = {
-  id: 'booking-1', equipment_id: equipment.id, equipment_title: input.title, renter_id: 'renter-1',
+  ...bookingTimes,
+  deposit_status: 'pending', id: '50d1e558-6390-5f8c-a249-7b9e97787eb3', equipment_id: equipment.id, equipment_title: input.title, renter_id: renterId,
   status: 'confirmed', start_date: '2027-03-27', end_date: '2027-03-28', days: 2,
   price_per_day: '1700', total_price: '3400', deposit_amount: '500', cancel_reason: null, status_history: [],
 };
@@ -20,12 +22,12 @@ const booking: BookingDetail = {
 async function authorize(page: Page, role = 'owner') {
   await setTestSession(page, 'equipment-token');
   await page.route('**/api/auth/me', (route) => route.fulfill({
-    json: { id: role + '-1', email: 'test@example.com', name: 'Тест', role: { role_name: role } },
+    json: { id: role === 'owner' ? ownerId : renterId, email: 'test@example.com', name: 'Тест', role: { role_name: role } },
   }));
 }
 
 for (const { width, categoryId } of [
-  { width: 390, categoryId: 2 },
+  { width: 390, categoryId: categories[0].id },
   { width: 1440, categoryId: '73e4290f-0b87-4d88-9720-9a8905bb5baf' },
 ]) {
   test('публикация, скрытие, редактирование и возврат в каталог на ' + width + ' px', async ({ page }) => {
@@ -58,7 +60,7 @@ for (const { width, categoryId } of [
         writes === 2 ? { ...listingInput, price_per_day: '2800', deposit: '5000' } : { is_active: true });
       writes++;
       listing = { ...listing!, ...body };
-      return route.fulfill({ status: 204 });
+      return route.fulfill({ json: listing });
     });
     await page.route('**/api/equipment?*', (route) => {
       const items = listing?.is_active ? [listing] : [];
@@ -180,7 +182,7 @@ test('ошибка категорий и отклонение формы сох�
   await expect(page.getByRole('alert')).toContainText('Не удалось загрузить');
   await page.getByRole('button', { name: 'Повторить' }).click();
   await page.getByLabel('Название').fill(input.title);
-  await page.getByLabel('Категория').selectOption('2');
+  await page.getByLabel('Категория').selectOption(categories[0].id);
   await page.getByLabel('Цена за день').fill('0,01');
   await page.locator('button[type=submit]').click();
   await expect(page.getByRole('alert')).toContainText('Сервер отклонил');

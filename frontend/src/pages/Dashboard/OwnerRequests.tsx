@@ -56,7 +56,7 @@ export function OwnerRequests() {
                 <tbody key={booking.id} className="border-t border-border">
                   <tr className="align-middle">
                     <td className="font-semibold wrap-anywhere">{bookingEquipment(booking)}</td>
-                    <td className="wrap-anywhere">{booking.renter_name || booking.renter_id}</td>
+                    <td className="wrap-anywhere">{booking.renter_id}</td>
                     <td>{bookingPeriod(booking)}</td>
                     <td>{bookingMoney(booking.total_price)}</td>
                     <td>{bookingMoney(booking.deposit_amount)}</td>
@@ -87,7 +87,7 @@ export function OwnerRequests() {
                     <h2 className="font-semibold wrap-anywhere">{bookingEquipment(booking)}</h2>
                     <dl className="mt-2 grid gap-2 text-sm [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-x-3">
                       {[
-                        ['Арендатор', booking.renter_name || booking.renter_id],
+                        ['Арендатор', booking.renter_id],
                         ['Даты аренды', bookingPeriod(booking)],
                         ['Стоимость аренды', bookingMoney(booking.total_price)],
                         ['Залог', bookingMoney(booking.deposit_amount)],

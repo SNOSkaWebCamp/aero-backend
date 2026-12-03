@@ -53,13 +53,13 @@ export interface AuthClient {
   logout(): Promise<void>;
 }
 
-export function isCategoryId(value: unknown): value is number | string {
-  return Number.isSafeInteger(value) || (typeof value === 'string' &&
-    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value));
+export function isUuid(value: unknown): value is string {
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 }
 
 export interface Category {
-  id: number | string;
+  id: string;
   name: string;
   slug: string;
 }
@@ -73,7 +73,6 @@ export interface EquipmentImage {
 export interface Equipment {
   id: string;
   owner_id: string;
-  owner_name?: string | null;
   category_id: Category['id'];
   title: string;
   description: string | null;
@@ -81,7 +80,7 @@ export interface Equipment {
   deposit: string;
   is_active: boolean;
   created_at: string;
-  images?: EquipmentImage[];
+  images: EquipmentImage[];
 }
 
 export type EquipmentInput = Pick<Equipment, 'category_id' | 'title' | 'description' | 'price_per_day' | 'deposit'>;
@@ -112,7 +111,7 @@ export interface BookingReceipt extends BookingCreate {
 
 export type BookingResult =
   | { status: 'created'; booking: BookingReceipt }
-  | { status: 'busy' | 'period' | 'own' | 'forbidden' | 'unauthorized' };
+  | { status: 'busy' | 'invalid' | 'unavailable' | 'forbidden' | 'unauthorized' };
 
 export const bookingStatusLabels = {
   sent: 'Отправлена',
@@ -130,25 +129,26 @@ export function isBookingStatus(value: unknown): value is BookingStatus {
 }
 
 export interface BookingSummary extends BookingReceipt {
-  equipment_title?: string | null;
-  renter_name?: string | null;
+  equipment_title: string;
   status: BookingStatus;
-  cancel_reason?: string | null;
+  deposit_status: string;
+  cancel_reason: string | null;
 }
 
 export interface BookingHistoryEntry {
   id: string;
-  from_status?: string | null;
-  changed_by?: string | null;
+  from_status: string | null;
+  changed_by: string | null;
   to_status: string;
   comment: string | null;
   created_at: string;
 }
 
 export interface BookingDetail extends BookingSummary {
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
   price_per_day: string;
-  deposit_status?: string;
-  cancel_reason: string | null;
   status_history: BookingHistoryEntry[];
 }
 
