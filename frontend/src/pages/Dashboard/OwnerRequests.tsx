@@ -11,7 +11,7 @@ import { DecisionFeedback, OwnerDecision, OwnerStatus, ownerRequestNote, useBook
 
 function OwnerRequestLink({ booking }: { booking: BookingSummary }) {
   return (
-    <Button asChild variant="secondary" className="w-full lg:px-1">
+    <Button asChild variant="secondary" className="w-full lg:w-auto">
       <Link to={generatePath(paths.booking, { id: encodeURIComponent(booking.id) })}
         aria-label={`Подробнее о заявке на ${bookingEquipment(booking)}`}>
         Подробнее
@@ -48,32 +48,37 @@ export function OwnerRequests() {
                   <th scope="col" className="w-[18%]">Период</th>
                   <th scope="col">Аренда</th>
                   <th scope="col">Залог</th>
-                  <th scope="col" className="w-[17%]">Статус</th>
-                  <th scope="col" className="w-[11%]"><span className="sr-only">Детали</span></th>
+                  <th scope="col" className="w-[28%]">Статус</th>
                 </tr>
               </thead>
-              {bookings.map((booking) => (
-                <tbody key={booking.id} className="border-t border-border">
-                  <tr className="align-middle">
-                    <td className="font-semibold wrap-anywhere">{bookingEquipment(booking)}</td>
-                    <td className="wrap-anywhere">{booking.renter_name || booking.renter_id}</td>
-                    <td>{bookingPeriod(booking)}</td>
-                    <td>{bookingMoney(booking.total_price)}</td>
-                    <td>{bookingMoney(booking.deposit_amount)}</td>
-                    <td><OwnerStatus booking={booking} /></td>
-                    <td><OwnerRequestLink booking={booking} /></td>
-                  </tr>
-                  {ownerRequestNote(booking) && (
-                    <tr className="bg-muted/45">
-                      <td colSpan={7}>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <OwnerDecision booking={booking} pending={decision.pending} decide={decision.decide} compact />
+              {bookings.map((booking) => {
+                const note = ownerRequestNote(booking, decision.pending === booking.id);
+                return (
+                  <tbody key={booking.id} className="border-t border-border">
+                    <tr className="align-middle">
+                      <td className="font-semibold wrap-anywhere">{bookingEquipment(booking)}</td>
+                      <td className="wrap-anywhere">{booking.renter_name || booking.renter_id}</td>
+                      <td>{bookingPeriod(booking)}</td>
+                      <td>{bookingMoney(booking.total_price)}</td>
+                      <td>{bookingMoney(booking.deposit_amount)}</td>
+                      <td>
+                        <div className="grid justify-items-start gap-2">
+                          <OwnerStatus booking={booking} />
+                          <OwnerRequestLink booking={booking} />
                         </div>
                       </td>
                     </tr>
-                  )}
-                </tbody>
-              ))}
+                    {note && (
+                      <tr className="bg-muted/45">
+                        <td colSpan={5}>{note}</td>
+                        <td>
+                          <OwnerDecision booking={booking} pending={decision.pending} decide={decision.decide} compact />
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                );
+              })}
             </table>
           </div>
           <ul aria-label="Входящие заявки" className="grid gap-3 lg:hidden">

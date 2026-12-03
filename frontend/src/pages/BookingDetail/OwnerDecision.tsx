@@ -52,8 +52,8 @@ export function OwnerStatus({ booking }: { booking: BookingSummary }) {
   return <StatusBadge status={booking.status} label={booking.status === 'sent' ? 'Ожидает решения' : undefined} />;
 }
 
-export function ownerRequestNote({ status, cancel_reason }: BookingSummary) {
-  if (status === 'sent') return 'Ответьте на заявку в течение 24 часов.';
+export function ownerRequestNote({ status, cancel_reason }: BookingSummary, saving = false) {
+  if (status === 'sent') return saving ? 'Сохраняем решение…' : 'Ответьте на заявку в течение 24 часов.';
   if (status === 'confirmed') return 'Даты остаются зарезервированы.';
   if (status === 'cancelled' && cancel_reason === 'rejected_by_owner') {
     return 'Заявка отклонена. Даты снова доступны для бронирования.';
@@ -67,7 +67,7 @@ export function OwnerDecision({ booking, pending, decide, compact }: {
   compact?: boolean;
 }) {
   const { id, status } = booking;
-  const note = ownerRequestNote(booking);
+  const note = ownerRequestNote(booking, pending === id);
   const hasDeposit = Number(booking.deposit_amount) > 0;
   if (!compact && (status === 'confirmed' || status === 'active')) {
     const handoff = status === 'confirmed';
@@ -88,7 +88,7 @@ export function OwnerDecision({ booking, pending, decide, compact }: {
       </>
     );
   }
-  if (status !== 'sent') return note && <p className="text-sm">{note}</p>;
+  if (status !== 'sent') return !compact && note && <p className="text-sm">{note}</p>;
 
   const suffix = compact ? '' : ' заявку';
   const confirm = (
@@ -102,12 +102,12 @@ export function OwnerDecision({ booking, pending, decide, compact }: {
       Отклонить{suffix}
     </Button>
   );
-  return (
+  return compact ? (
+    <div className="flex flex-wrap gap-2">{decline}{confirm}</div>
+  ) : (
     <>
-      <p className="text-sm">{pending === id ? 'Сохраняем решение…' : note}</p>
-      <div className={compact ? 'flex flex-wrap gap-3' : 'grid gap-2'}>
-        {compact ? <>{decline}{confirm}</> : <>{confirm}{decline}</>}
-      </div>
+      <p className="text-sm">{note}</p>
+      <div className="grid gap-2">{confirm}{decline}</div>
     </>
   );
 }
