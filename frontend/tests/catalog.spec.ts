@@ -97,33 +97,26 @@ test('быстрый первый ответ не показывает скел�
 test.describe('каталог на 1440 px', () => {
   test.use({ viewport: { width: 1440, height: 1024 } });
 
-  test('пагинация, фильтры, границы занятости и переход в карточку', async ({ page }) => {
+  test('фильтры, границы занятости и переход в карточку', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByText('Найдено 13 объявлений')).toBeVisible();
     await expect(page.getByText('Залог 10 000 ₽')).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Подробнее/ })).toHaveCount(6);
     await expect(page.getByRole('searchbox')).toHaveCSS('width', '920px');
     const filters = page.getByRole('complementary', { name: 'Фильтры каталога' });
     await expect(filters).toHaveCSS('width', '240px');
-    await page.getByRole('button', { name: 'Следующая страница' }).click();
-    await expect(page.getByRole('button', { name: 'Страница 2' })).toHaveAttribute('aria-current', 'page');
-    await expect(page).toHaveURL(/page=2/);
-    await page.reload();
-    await expect(page.getByRole('heading', { name: mockEquipment[6].title })).toBeVisible();
-
     await filters.getByLabel('Электроинструменты').check();
     await filters.getByLabel('Цена от, ₽').fill('750.50');
     await filters.getByLabel('Цена до, ₽').fill('2500');
     await filters.getByLabel('Дата начала').fill(mockBusyRange.start_date);
     await filters.getByRole('button', { name: 'Применить' }).click();
     await expect(filters.getByText('Выберите дату начала и дату окончания аренды.')).toBeVisible();
-    await expect(page).toHaveURL(/page=2/);
+    await expect(page).toHaveURL(/\/$/);
 
     await filters.getByLabel('Дата окончания').fill(mockBusyRange.start_date);
     const filteredRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has('start_date'));
     await filters.getByRole('button', { name: 'Применить' }).click();
     expect(Object.fromEntries(new URL((await filteredRequest).url()).searchParams)).toEqual({
-      category_id: '1', min_price: '750.50', max_price: '2500',
+      category_id: mockCategories[0].id, min_price: '750.50', max_price: '2500',
       start_date: mockBusyRange.start_date, end_date: mockBusyRange.start_date, page: '1', size: '6',
     });
     await expect(page.getByText('Найдено 2 объявления')).toBeVisible();
@@ -170,7 +163,7 @@ test.describe('каталог на 1440 px', () => {
     await page.addInitScript(() => {
       const fetchWithSignal = window.fetch.bind(window);
       window.fetch = async (input, init) => {
-        if (typeof input !== 'string' || new URL(input, location.href).searchParams.get('q') !== 'bosch') {
+        if (typeof input !== 'string' || new URL(input, location.href).searchParams.get('page') !== '2') {
           return fetchWithSignal(input, init);
         }
         // Simulate a transport that delivers the response even after cancellation.
@@ -189,17 +182,17 @@ test.describe('каталог на 1440 px', () => {
     const holdOld = new Promise<void>((resolve) => { releaseOld = resolve; });
     await page.route('**/api/equipment?*', async (route) => {
       const params = new URL(route.request().url()).searchParams;
-      if (params.get('q') !== 'bosch') return route.fallback();
+      if (params.get('page') !== '2') return route.fallback();
       await holdOld;
       await route.fulfill({ json: mockEquipmentList(params) });
     });
 
-    await page.goto('/?page=2');
-    await expect(page.getByRole('heading', { name: mockEquipment[6].title })).toBeVisible();
-    const oldRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get('q') === 'bosch');
-    await page.getByRole('searchbox').fill('bosch');
+    await page.setViewportSize({ width: 390, height: 600 });
+    const oldRequest = page.waitForRequest(request => new URL(request.url()).searchParams.get('page') === '2');
+    await page.goto('/?page=99');
+    await expect(page.getByRole('heading', { name: mockEquipment[0].title })).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await oldRequest;
-    await expect(page.getByText('Загружаем оборудование…')).toBeVisible();
     await page.getByRole('searchbox').fill('makita');
     await expect(page.getByRole('heading', { name: mockEquipment[3].title })).toBeVisible();
     await expect(page.getByText('Найдено 1 объявление')).toBeVisible();
@@ -243,7 +236,7 @@ test.describe('каталог на 390 px', () => {
     await dialog.getByLabel('Цена от, ₽').fill('');
     await dialog.getByRole('button', { name: 'Применить' }).click();
     await expect(dialog).toBeHidden();
-    await expect(page).toHaveURL(/category_id=4&category_id=5&max_price=1500/);
+    await expect(page).toHaveURL(new RegExp(`category_id=${mockCategories[3].id}&category_id=${mockCategories[4].id}&max_price=1500`));
     await expect(page.getByRole('heading', { name: mockEquipment[8].title })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Подробнее/ })).toHaveCount(1);
 
@@ -337,5 +330,73 @@ for (const width of [390, 1120]) {
     await expect(filters.getByLabel('Дата окончания', { exact: true })).toHaveValue('2027-03-29');
     await filters.getByRole('button', { name: 'Применить' }).press('Enter');
     await expect(page).toHaveURL(/min_price=500&start_date=2027-03-28&end_date=2027-03-29/);
+  });
+}
+
+test('старая категория сохраняет остальные фильтры', async ({ page }) => {
+  const request = page.waitForRequest(req => req.url().includes('/api/equipment?'));
+  await page.goto('/?page=99&category_id=1&category_id=' + mockCategories[0].id + '&max_price=1000');
+  const params = new URL((await request).url()).searchParams;
+  expect(params.getAll('category_id')).toEqual([mockCategories[0].id]);
+  expect(params.get('max_price')).toBe('1000');
+  await expect(page.getByRole('heading', { name: mockEquipment[3].title })).toBeVisible();
+});
+
+for (const width of [390, 1440]) {
+  test(`догрузка, повтор и возврат из карточки на ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 400 });
+    const requests: number[] = [];
+    await page.route('**/api/equipment?*', async route => {
+      const number = Number(new URL(route.request().url()).searchParams.get('page'));
+      requests.push(number);
+      if (number === 2 && requests.length === 2) return route.fulfill({ status: 503 });
+      return route.fallback();
+    });
+    const cards = page.getByRole('link', { name: /^Подробнее/ });
+    await page.goto('/');
+    await expect(cards).toHaveCount(6);
+    await cards.first().focus();
+    const scrollDown = () => page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await scrollDown();
+    const retry = page.getByRole('button', { name: 'Повторить', exact: true });
+    await expect(retry).toBeVisible();
+    await expect(cards.first()).toBeFocused();
+    await expect(cards).toHaveCount(6);
+    await retry.press('Enter');
+    await expect(cards).toHaveCount(12);
+    await expect(cards.first()).toHaveAccessibleName(`Подробнее: ${mockEquipment[0].title}`);
+    await scrollDown();
+    await expect(cards).toHaveCount(13);
+    const category = page.getByText(mockCategories[0].name, { exact: true }).last();
+    await expect(category).toBeVisible();
+    const lastCard = cards.last();
+    const readPosition = () => lastCard.evaluate((link) => ({
+      scroll: scrollY,
+      top: Math.round(link.getBoundingClientRect().top),
+    }));
+    await lastCard.scrollIntoViewIfNeeded();
+    const position = await readPosition();
+    expect(position.scroll).toBeGreaterThan(0);
+    await lastCard.click();
+    await expect(page).toHaveURL(/equipment\//);
+    let releaseCategories!: () => void;
+    const delayedCategories = new Promise<void>((resolve) => { releaseCategories = resolve; });
+    await page.route('**/api/categories', async (route) => {
+      await delayedCategories;
+      await route.fallback();
+    }, { times: 1 });
+    const categoriesRequest = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/categories');
+    try {
+      await page.goBack();
+      await categoriesRequest;
+      await expect(cards).toHaveCount(13);
+      await expect(category).toHaveCount(0);
+      await expect.poll(readPosition).toEqual(position);
+    } finally {
+      releaseCategories();
+    }
+    await expect(category).toBeVisible();
+    await expect.poll(readPosition).toEqual(position);
+    expect(requests).toEqual([1, 2, 2, 3]);
   });
 }

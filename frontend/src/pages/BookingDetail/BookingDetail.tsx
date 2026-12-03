@@ -99,7 +99,7 @@ export function BookingDetailsContent({ booking, decision, owner, renter, admin 
           <div className="border-t border-border pt-3"><dt>Стоимость аренды</dt><dd className="font-semibold">{bookingMoney(booking.total_price)}</dd></div>
           <div><dt>Залог</dt><dd>{hasDeposit ? bookingMoney(booking.deposit_amount) : 'Без залога'}</dd></div>
         </dl>
-        {hasDeposit && depositStatus && Object.hasOwn(depositLabels, depositStatus) && (
+        {hasDeposit && !(booking.status === 'cancelled' && depositStatus === 'pending') && Object.hasOwn(depositLabels, depositStatus) && (
           <p className="mt-3 text-sm text-muted-foreground">{depositLabels[depositStatus]}</p>
         )}
       </section>

@@ -66,7 +66,8 @@ function dateError(from: string, to: string, busy: BusyDateRange[]) {
 
 const bookingErrors = {
   busy: 'Эти даты уже заняты. Выберите другой период.',
-  period: 'Сервер отклонил период аренды. Проверьте даты и выберите другой период.',
+  invalid: 'Сервер отклонил заявку. Проверьте данные бронирования.',
+  unavailable: 'Объявление больше недоступно.',
   own: 'Своё оборудование нельзя забронировать.',
   forbidden: 'Для этого аккаунта бронирование недоступно.',
   unauthorized: 'Сессия истекла. Проверьте вход, чтобы продолжить.',
@@ -93,7 +94,7 @@ function BookingDates({ item, busy, onCreated }: {
   const submitting = useRef(false);
   const [uncertain, setUncertain] = useState(() => canBook && sessionStorage.getItem(attemptKey) !== null);
   const [error, setError] = useState<{ status: Exclude<BookingResult['status'], 'created'>; from: string; to: string }>();
-  const bookingError = error && ((error.status !== 'busy' && error.status !== 'period') ||
+  const bookingError = error && ((error.status !== 'busy' && error.status !== 'invalid') ||
     (error.from === from && error.to === to)) ? error.status : undefined;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -223,7 +224,7 @@ function EquipmentContent({ item }: { item: Equipment }) {
           <h2 className="mt-6 text-xl font-semibold text-navy">Описание</h2>
           <p className="mt-2 whitespace-pre-wrap">{item.description?.trim() || 'Описание не указано.'}</p>
           <h2 className="mt-6 text-xl font-semibold text-navy">Владелец</h2>
-          <p className="mt-2">{session?.id === item.owner_id ? session.name : item.owner_name?.trim() || 'Имя владельца не указано.'}</p>
+          <p className="mt-2">{session?.id === item.owner_id ? session.name : 'Имя владельца не указано.'}</p>
         </article>
 
         <section ref={bookingSection} id="booking" tabIndex={-1} aria-labelledby="booking-title" className="min-w-0 scroll-mt-4 rounded-control border border-border p-4 lg:p-6">

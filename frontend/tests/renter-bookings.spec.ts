@@ -1,3 +1,4 @@
+import { bookingTimes, renterId } from './bookingFixtures';
 import { expect, test, type Page } from '@playwright/test';
 import { enterEmailCode, expectSessionRequest, mockEmailLogin, readTestSession, setTestSession } from './authSupport';
 import type { BookingDetail } from '../src/api/types';
@@ -5,11 +6,13 @@ import { mockCategories, mockEquipment, mockEquipmentList } from '../dev/mockCat
 
 const item = mockEquipment[0];
 const card = `/equipment/${item.id}`;
-const renter = { id: 'renter-test', email: 'renter@example.com', name: 'Алексей', role: { role_name: 'renter' } };
+const renter = { id: renterId, email: 'renter@example.com', name: 'Алексей', role: { role_name: 'renter' } };
 const input = { equipment_id: item.id, start_date: '2027-03-27', end_date: '2027-03-28' };
 const sent: BookingDetail = {
+  ...bookingTimes,
   ...input,
-  id: 'sent-test',
+  deposit_status: 'none',
+  id: 'fd0d408c-02f4-5f83-ac1d-41e050674adc',
   renter_id: renter.id,
   equipment_title: item.title,
   status: 'sent',
@@ -18,15 +21,15 @@ const sent: BookingDetail = {
   total_price: '6200.50',
   deposit_amount: '8000.00',
   cancel_reason: null,
-  status_history: [{ id: 'sent', to_status: 'sent', comment: null, created_at: '2027-03-27T08:00:00Z' }],
+  status_history: [{ id: crypto.randomUUID(), changed_by: renterId, from_status: null, to_status: 'sent', comment: null, created_at: '2027-03-27T08:00:00Z' }],
 };
 const cancelled: BookingDetail = {
   ...sent,
-  id: 'cancelled-test',
+  id: '868c14c4-eaa0-5633-a8fb-1abc5f9db7e1',
   status: 'cancelled',
   cancel_reason: 'expired',
   status_history: [...sent.status_history, {
-    id: 'expired', to_status: 'cancelled', comment: 'Время ожидания истекло.', created_at: '2027-03-27T09:00:00Z',
+    id: crypto.randomUUID(), changed_by: null, from_status: 'sent', to_status: 'cancelled', comment: 'Время ожидания истекло.', created_at: '2027-03-27T09:00:00Z',
   }],
 };
 const listApi = /\/api\/bookings(?:\?.*)?$/;
@@ -190,13 +193,16 @@ test('загрузка, ошибка и повтор для списка и де
   await page.getByRole('button', { name: 'Повторить' }).click();
   await expect(page.getByRole('status')).toHaveText('У вас пока нет заявок.');
 
-  await page.route(`**/api${detail}`, (route) => route.fulfill({ json: { ...sent, equipment_title: undefined, status_history: [] } }));
+  await page.route(`**/api${detail}`, (route) => route.fulfill({ json: { ...sent, status_history: [] } }));
   await page.route(`**/api${detail}`, (route) => route.fulfill({ json: { ...sent, status_history: null } }), { times: 1 });
+  await page.route(`**/api${detail}`, route => route.fulfill({ json: { ...sent, equipment_title: undefined } }), { times: 1 });
   await page.goto(detail);
   await expect(page.getByRole('alert')).toContainText('Не удалось загрузить');
   await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.getByRole('alert')).toContainText('Не удалось загрузить');
+  await page.getByRole('button', { name: 'Повторить' }).click();
   await expect(page.getByText('Событий пока нет.')).toBeVisible();
-  await expect(page.getByText(`Оборудование ${item.id}`)).toBeVisible();
+  await expect(page.getByText(item.title, { exact: true })).toBeVisible();
 });
 
 test('владелец читает доступную заявку, ошибки доступа и отсутствия обработаны', async ({ page }) => {

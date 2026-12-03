@@ -1,4 +1,4 @@
-import { isCategoryId } from '../../api/types';
+import { isUuid } from '../../api/types';
 import { dateTime, localToday, maxRentalDays, rentalDays } from '../../dates';
 
 export interface CatalogFilters {
@@ -36,7 +36,7 @@ export function validateFilters(filters: CatalogFilters) {
 
 export function readFilters(params: URLSearchParams): CatalogFilters {
   const filters = {
-    categories: [...new Set(params.getAll('category_id').filter((id) => isCategoryId(id) || (/^\d+$/.test(id) && isCategoryId(Number(id)))))].sort(),
+    categories: [...new Set(params.getAll('category_id').filter(isUuid))].sort(),
     minPrice: params.get('min_price') ?? '',
     maxPrice: params.get('max_price') ?? '',
     from: params.get('start_date') ?? '',
