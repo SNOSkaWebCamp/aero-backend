@@ -168,6 +168,7 @@ function CatalogResults({ entry, query, names, bookingDates, clearSearch, clearF
         <ul className={resultsGrid}>
           {items.map((item) => {
             const href = generatePath(paths.equipment, { id: item.id }) + bookingDates;
+            const categoryName = names.get(item.category_id);
             return (
               <li key={item.id} className={`${cardFrame} wrap-anywhere`}>
                 {item.images?.[0] && (
@@ -178,7 +179,9 @@ function CatalogResults({ entry, query, names, bookingDates, clearSearch, clearF
                   <Link to={href} className="block rounded-sm text-navy no-underline hover:underline">
                     <h3 className="font-semibold">{item.title}</h3>
                   </Link>
-                  <p className="mt-1 text-sm text-muted-foreground">{names.get(item.category_id) ?? `Категория №${item.category_id}`}</p>
+                  <p className="mt-1 h-5 truncate text-sm text-muted-foreground" title={categoryName}>
+                    {categoryName ?? 'Категория'}
+                  </p>
                 </div>
                 <div>
                   <p className="font-semibold">{currency.format(Number(item.price_per_day))} / день</p>

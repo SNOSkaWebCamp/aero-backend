@@ -367,14 +367,36 @@ for (const width of [390, 1440]) {
     await expect(cards.first()).toHaveAccessibleName(`Подробнее: ${mockEquipment[0].title}`);
     await scrollDown();
     await expect(cards).toHaveCount(13);
-    await cards.last().scrollIntoViewIfNeeded();
-    const position = await page.evaluate(() => scrollY);
-    expect(position).toBeGreaterThan(0);
-    await cards.last().click();
+    const category = page.getByText(mockCategories[0].name, { exact: true }).last();
+    await expect(category).toBeVisible();
+    const lastCard = cards.last();
+    const readPosition = () => lastCard.evaluate((link) => ({
+      scroll: scrollY,
+      top: Math.round(link.getBoundingClientRect().top),
+    }));
+    await lastCard.scrollIntoViewIfNeeded();
+    const position = await readPosition();
+    expect(position.scroll).toBeGreaterThan(0);
+    await lastCard.click();
     await expect(page).toHaveURL(/equipment\//);
-    await page.goBack();
-    await expect(cards).toHaveCount(13);
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(position);
+    let releaseCategories!: () => void;
+    const delayedCategories = new Promise<void>((resolve) => { releaseCategories = resolve; });
+    await page.route('**/api/categories', async (route) => {
+      await delayedCategories;
+      await route.fallback();
+    }, { times: 1 });
+    const categoriesRequest = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/categories');
+    try {
+      await page.goBack();
+      await categoriesRequest;
+      await expect(cards).toHaveCount(13);
+      await expect(category).toHaveCount(0);
+      await expect.poll(readPosition).toEqual(position);
+    } finally {
+      releaseCategories();
+    }
+    await expect(category).toBeVisible();
+    await expect.poll(readPosition).toEqual(position);
     expect(requests).toEqual([1, 2, 2, 3]);
   });
 }
