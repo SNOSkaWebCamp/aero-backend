@@ -61,16 +61,23 @@ for (const width of [390, 1440]) {
 
       await page.goto(listPath);
       const view = page.getByRole(mobile ? 'list' : 'table', { name: 'Входящие заявки' });
-      await expect(view.getByText('Ожидает решения')).toBeVisible();
+      const currentStatus = view.getByText('Ожидает решения');
+      await expect(currentStatus).toBeVisible();
       await expect(view.getByText(sent.renter_id)).toBeVisible();
       await expect(view.getByText('5 000 ₽')).toBeVisible();
       await expect(view.getByText('10 000 ₽')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      const openDetails = () => view.getByRole('link', { name: /Подробнее/ }).click();
-      if (mobile) await openDetails();
+      const details = view.getByRole('link', { name: /Подробнее/ });
 
       const accept = page.getByRole('button', { name: /^Подтвердить/ });
       const reject = page.getByRole('button', { name: /^Отклонить/ });
+      if (mobile) {
+        await details.click();
+      } else {
+        const left = (await currentStatus.boundingBox())!.x;
+        expect((await details.boundingBox())!.x).toBe(left);
+        expect((await reject.boundingBox())!.x).toBe(left);
+      }
       await (confirm ? accept : reject).press('Enter');
       await expect(accept).toBeDisabled();
       await expect(reject).toBeDisabled();
@@ -82,7 +89,7 @@ for (const width of [390, 1440]) {
       await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
       await expect(accept).toHaveCount(0);
       await expect(reject).toHaveCount(0);
-      if (!mobile) await openDetails();
+      if (!mobile) await details.click();
       await expect(page).toHaveURL(detailPath);
       const history = page.getByRole('heading', { name: 'История заявки' }).locator('..');
       await expect(history.getByRole('listitem').first()).toContainText(confirm ? 'Подтверждена' : 'Заявка отклонена владельцем');
@@ -254,7 +261,12 @@ for (const width of [390, 1440]) {
       await expect(returnButton).toHaveCount(0);
       await page.getByRole('link', { name: 'К входящим заявкам' }).click();
       const requests = page.getByRole(width === 390 ? 'list' : 'table', { name: 'Входящие заявки' });
-      await expect(requests.getByText('Завершена', { exact: true })).toBeVisible();
+      const completedStatus = requests.getByText('Завершена', { exact: true });
+      await expect(completedStatus).toBeVisible();
+      if (width === 1440) {
+        expect((await requests.getByRole('link', { name: /Подробнее/ }).boundingBox())!.x)
+          .toBe((await completedStatus.boundingBox())!.x);
+      }
       role = 'renter';
       await page.goto(detailPath);
       await expect(page.getByRole('link', { name: 'К моим заявкам' })).toBeVisible();

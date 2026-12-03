@@ -86,6 +86,19 @@ for (const { width, categoryId } of [
     };
     await expect(publish).toBeDisabled();
     await checkActions();
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: 'Выбрать файлы' }).press('Enter'),
+    ]);
+    await chooser.setFiles({
+      name: 'sample.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=', 'base64'),
+    });
+    const photo = page.getByRole('img', { name: 'sample.png' });
+    await expect(photo).toBeVisible();
+    await page.getByRole('button', { name: 'Убрать sample.png' }).click();
+    await expect(photo).toHaveCount(0);
     await page.getByLabel('Название').fill(input.title);
     await page.getByLabel('Описание').fill(input.description!);
     await page.getByLabel('Категория').selectOption(String(categoryId));

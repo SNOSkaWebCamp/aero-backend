@@ -1,7 +1,6 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { EquipmentImage } from '../../api/types';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
 
 const maxPhotos = 5;
 const maxPhotoBytes = 5 * 1024 * 1024;
@@ -25,6 +24,7 @@ export function EquipmentPhotos({ saved, files, onAdd, onRemoveFile, onRemovePho
   onRemovePhoto: (id: string) => void;
 }) {
   const [error, setError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
   const count = saved.length + files.length;
 
   function choosePhotos(event: ChangeEvent<HTMLInputElement>) {
@@ -49,7 +49,7 @@ export function EquipmentPhotos({ saved, files, onAdd, onRemoveFile, onRemovePho
 
   return (
     <div className="grid gap-2">
-      <label htmlFor="equipment-photos">Фотографии</label>
+      <p className="font-semibold">Фотографии</p>
       <p className="text-muted-foreground" id="equipment-photo-help">До 5 фото в формате JPEG, PNG или WebP, до 5 МБ каждое.</p>
       {count > 0 && (
         <ul aria-label="Фотографии объявления" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -67,12 +67,16 @@ export function EquipmentPhotos({ saved, files, onAdd, onRemoveFile, onRemovePho
           ))}
         </ul>
       )}
-      <Input
-        id="equipment-photos" type="file" multiple accept="image/jpeg,image/png,image/webp"
+      <input ref={fileInput} hidden type="file" multiple accept="image/jpeg,image/png,image/webp"
         disabled={count >= maxPhotos} onChange={choosePhotos}
+      />
+      <Button variant="outline" className="justify-self-start" disabled={count >= maxPhotos}
+        onClick={() => fileInput.current?.click()}
         aria-describedby={error ? 'equipment-photo-help equipment-photo-error' : 'equipment-photo-help'}
         aria-invalid={Boolean(error)}
-      />
+      >
+        Выбрать файлы
+      </Button>
       {error && <p className="text-destructive" id="equipment-photo-error" role="alert">{error}</p>}
     </div>
   );
