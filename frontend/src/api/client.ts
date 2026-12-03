@@ -1,6 +1,11 @@
 import { dateTime, rentalDays } from '../dates';
-import { isBookingStatus, isUuid, type BookingDetail, type BookingHistoryEntry, type BookingReadResult, type BookingSummary } from './types';
-import { AuthError, type AuthChallenge, type AuthClient, type AuthField, type BookingCreate, type BookingReceipt, type BookingResult, type BusyDateRange, type Category, type Equipment, type EquipmentImage, type EquipmentPage, type EquipmentInput, type Session } from './types';
+import {
+  AuthError, isBookingStatus, isUserRole, isUuid,
+  type AdminStats, type AdminUser, type AuthChallenge, type AuthClient, type AuthField, type AuthorizedReadResult,
+  type BookingCreate, type BookingDetail, type BookingHistoryEntry, type BookingReceipt, type BookingResult,
+  type BookingSummary, type BusyDateRange, type Category, type Equipment, type EquipmentImage,
+  type EquipmentInput, type EquipmentPage, type Session, type UserRole,
+} from './types';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
@@ -70,7 +75,7 @@ async function getProfile(): Promise<Session | null> {
     throw new AuthError('unavailable');
   }
   const role = user.role.role_name;
-  if (role !== 'renter' && role !== 'owner' && role !== 'admin') throw new AuthError('unavailable');
+  if (!isUserRole(role)) throw new AuthError('unavailable');
   return { id: user.id, email: user.email, name: user.name, role };
 }
 
@@ -146,6 +151,15 @@ function isCategory(value: unknown): value is Category {
     typeof value.name === 'string' && typeof value.slug === 'string';
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isEquipmentPage(body: unknown): body is EquipmentPage {
+  return isRecord(body) && Array.isArray(body.items) && body.items.every(isEquipment) &&
+    isCount(body.total) && isCount(body.page) && body.page >= 1 && isCount(body.size) && body.size >= 1;
+}
+
 function isBusyRange(value: unknown): value is BusyDateRange {
   return isRecord(value) && typeof value.start_date === 'string' && typeof value.end_date === 'string' &&
     dateTime(value.start_date) <= dateTime(value.end_date);
@@ -162,6 +176,7 @@ function isBookingReceipt(value: unknown): value is BookingReceipt {
 function isBookingSummary(value: unknown): value is BookingSummary {
   return isRecord(value) && isBookingStatus(value.status) &&
     typeof value.equipment_title === 'string' &&
+    (value.renter_name == null || typeof value.renter_name === 'string') &&
     typeof value.deposit_status === 'string' &&
     (value.cancel_reason === null || typeof value.cancel_reason === 'string') && isBookingReceipt(value);
 }
@@ -183,7 +198,7 @@ function isBookingDetail(value: unknown): value is BookingDetail {
 
 async function readAuthorized<T>(
   path: string, signal: AbortSignal, validate: (body: unknown) => body is T,
-): Promise<BookingReadResult<T>> {
+): Promise<AuthorizedReadResult<T>> {
   const response = await request(path, { signal });
   if (response.status === 401) return { status: 'unauthorized' };
   if (response.status === 403) return { status: 'forbidden' };
@@ -195,7 +210,8 @@ async function readAuthorized<T>(
 }
 
 type BookingDecision =
-  | { to_status: 'confirmed' | 'active' | 'completed' }
+  | { to_status: 'confirmed' | 'active' }
+  | { to_status: 'completed'; comment?: string; deposit_resolution?: 'returned' | 'withheld' }
   | { to_status: 'dispute'; comment: string }
   | { to_status: 'cancelled'; cancel_reason: 'rejected_by_owner' | 'cancelled_by_renter' | 'cancelled_by_owner' };
 
@@ -275,20 +291,73 @@ export const catalogClient = {
   },
   async list(query: string, signal: AbortSignal): Promise<EquipmentPage> {
     const body = await getCatalogJson(`/equipment?${query}`, signal);
-    if (
-      !isRecord(body) || !Array.isArray(body.items) || !body.items.every((item) => isEquipment(item) && item.is_active) ||
-      typeof body.total !== 'number' || !Number.isSafeInteger(body.total) || body.total < 0 ||
-      typeof body.page !== 'number' || !Number.isSafeInteger(body.page) || body.page < 1 ||
-      typeof body.size !== 'number' || !Number.isSafeInteger(body.size) || body.size < 1
-    ) {
+    if (!isEquipmentPage(body) || !body.items.every((item) => item.is_active)) {
       throw new Error('Invalid equipment page');
     }
-    return { items: body.items, total: body.total, page: body.page, size: body.size };
+    return body;
   },
   async categories(signal: AbortSignal): Promise<Category[]> {
     const body = await getCatalogJson('/categories', signal);
     if (!Array.isArray(body) || !body.every(isCategory)) throw new Error('Invalid categories');
     return body;
+  },
+};
+
+function isAdminUser(value: unknown): value is AdminUser {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.full_name === 'string' &&
+    typeof value.email === 'string' && isRecord(value.role) && isUserRole(value.role.role_name);
+}
+
+export class AdminWriteError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+async function writeAdmin(path: string, method: 'PATCH' | 'POST' | 'DELETE', body?: object): Promise<void> {
+  const response = await request(path, body === undefined ? { method } : {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (response.ok) return;
+  if (response.status === 401) throw new AdminWriteError(401, 'Сессия истекла. Войдите снова.');
+  if (response.status === 403) throw new AdminWriteError(403, 'У вас больше нет прав на это действие.');
+  const result: unknown = await response.json().catch(() => null);
+  const message = response.status < 500 && isRecord(result) && typeof result.detail === 'string'
+    ? result.detail
+    : 'Не удалось сохранить изменение. Проверьте актуальные данные и повторите.';
+  throw new AdminWriteError(response.status, message);
+}
+
+export const adminClient = {
+  stats(_key: string, signal: AbortSignal) {
+    return readAuthorized('/admin/stats', signal, (value): value is AdminStats =>
+      isRecord(value) && isCount(value.users) && isCount(value.categories) &&
+      isCount(value.equipment) && isCount(value.bookings));
+  },
+  users(_key: string, signal: AbortSignal) {
+    return readAuthorized('/admin/users', signal, (value): value is AdminUser[] =>
+      Array.isArray(value) && value.every(isAdminUser));
+  },
+  categories(_key: string, signal: AbortSignal) {
+    return readAuthorized('/categories', signal, (value): value is Category[] =>
+      Array.isArray(value) && value.every(isCategory));
+  },
+  equipment(page: string, signal: AbortSignal) {
+    return readAuthorized(`/admin/equipment?${new URLSearchParams({ page })}`, signal, isEquipmentPage);
+  },
+  updateRole(id: string, role: UserRole) {
+    return writeAdmin(`/admin/users/${encodeURIComponent(id)}/role`, 'PATCH', { role });
+  },
+  createCategory(name: string) {
+    return writeAdmin('/admin/categories', 'POST', { name });
+  },
+  deleteCategory(id: Category['id']) {
+    return writeAdmin(`/admin/categories/${encodeURIComponent(id)}`, 'DELETE');
+  },
+  setEquipmentVisibility(id: string, isActive: boolean) {
+    return writeAdmin(`/admin/equipment/${encodeURIComponent(id)}/toggle-active`, 'PATCH', { is_active: isActive });
   },
 };
 

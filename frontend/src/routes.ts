@@ -12,15 +12,27 @@ export const paths = {
   ownerEquipment: '/owner/equipment',
   newEquipment: '/owner/equipment/new',
   editEquipment: '/owner/equipment/:id/edit',
+  admin: '/admin',
+  adminUsers: '/admin/users',
+  adminCategories: '/admin/categories',
+  adminEquipment: '/admin/equipment',
+  adminDisputes: '/admin/disputes',
+  adminDispute: '/admin/disputes/:id',
 } as const;
 
 const protectedRoutes: Record<string, readonly UserRole[]> = {
   [paths.bookings]: ['renter'],
-  [paths.booking]: ['renter', 'owner'],
+  [paths.booking]: ['renter', 'owner', 'admin'],
   [paths.ownerRequests]: ['owner'],
   [paths.ownerEquipment]: ['owner'],
   [paths.newEquipment]: ['owner'],
   [paths.editEquipment]: ['owner'],
+  [paths.admin]: ['admin'],
+  [paths.adminUsers]: ['admin'],
+  [paths.adminCategories]: ['admin'],
+  [paths.adminEquipment]: ['admin'],
+  [paths.adminDisputes]: ['admin'],
+  [paths.adminDispute]: ['admin'],
 };
 
 export function canAccess(pathname: string, role: UserRole): boolean {
@@ -48,7 +60,7 @@ export function afterAuth(role: UserRole, next: string | null, isRegistration: b
     }
   }
 
-  if (role === 'admin') return paths.catalog;
+  if (role === 'admin') return paths.admin;
   if (isRegistration) {
     return role === 'owner' ? paths.ownerEquipment : paths.catalog;
   }

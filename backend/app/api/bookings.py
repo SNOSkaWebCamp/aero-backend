@@ -21,15 +21,21 @@ def _get_booking_with_access(
     db: Session,
     booking_id: uuid.UUID,
     current_user: User,
+    *,
+    lock: bool = False,
 ) -> Booking:
-    booking = db.scalar(
+    statement = (
         select(Booking)
         .options(
             joinedload(Booking.equipment),
+            joinedload(Booking.renter),
             selectinload(Booking.status_history),
         )
         .where(Booking.id == booking_id)
     )
+    if lock:
+        statement = statement.with_for_update(of=Booking)
+    booking = db.scalar(statement)
     if not booking:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -68,7 +74,9 @@ def list_bookings(
     db: Annotated[Session, Depends(get_db)],
     booking_status: Annotated[str | None, Query(alias="status")] = None,
 ):
-    stmt = select(Booking).options(selectinload(Booking.status_history))
+    stmt = select(Booking).options(
+        joinedload(Booking.renter), selectinload(Booking.status_history)
+    )
     role_name = current_user.role.role_name
 
     if role_name == "renter":
@@ -107,7 +115,7 @@ def change_booking_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    booking = _get_booking_with_access(db, booking_id, current_user)
+    booking = _get_booking_with_access(db, booking_id, current_user, lock=True)
     booking_service.change_status(
         db=db,
         booking=booking,
