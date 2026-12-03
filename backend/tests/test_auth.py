@@ -218,6 +218,13 @@ async def test_provisioned_admin_can_sign_in(
     profile = await client.get("/auth/me")
     assert profile.json()["role"]["role_name"] == "admin"
     assert (await client.get("/admin/stats")).status_code == 200
+    users = await client.get("/admin/users")
+    assert users.status_code == 200
+    row = next(user for user in users.json() if user["email"] == data.email)
+    assert row["full_name"] == data.name
+    assert row["role"]["role_name"] == "admin"
+    response = await client.patch(f"/admin/users/{row['id']}/role", json={"role": "renter"})
+    assert response.status_code == 400
     assert (await client.get("/owner/requests")).status_code == 403
 
 

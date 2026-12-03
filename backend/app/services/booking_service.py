@@ -139,6 +139,11 @@ def change_status(
         booking.deposit_status = "held"
     elif to_status == "completed":
         if from_status == "dispute":
+            if not comment or not comment.strip():
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Укажите комментарий к решению по спору",
+                )
             if has_deposit and not deposit_resolution:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

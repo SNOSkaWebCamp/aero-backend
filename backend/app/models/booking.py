@@ -89,3 +89,7 @@ class Booking(Base):
     @property
     def equipment_title(self) -> str:
         return self.equipment.title if self.equipment else str(self.equipment_id)
+
+    @property
+    def renter_name(self) -> str | None:
+        return self.renter.name if self.renter else None

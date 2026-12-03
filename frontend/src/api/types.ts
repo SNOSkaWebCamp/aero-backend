@@ -1,6 +1,30 @@
 export type RegistrationRole = 'renter' | 'owner';
 export type UserRole = RegistrationRole | 'admin';
 
+export const roleLabels = {
+  renter: 'Арендатор',
+  owner: 'Владелец',
+  admin: 'Администратор',
+} satisfies Record<UserRole, string>;
+
+export function isUserRole(value: unknown): value is UserRole {
+  return typeof value === 'string' && Object.hasOwn(roleLabels, value);
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: { role_name: UserRole };
+}
+
+export interface AdminStats {
+  users: number;
+  categories: number;
+  equipment: number;
+  bookings: number;
+}
+
 export interface Session {
   id: string;
   email: string;
@@ -152,6 +176,6 @@ export interface BookingDetail extends BookingSummary {
   status_history: BookingHistoryEntry[];
 }
 
-export type BookingReadResult<T> =
+export type AuthorizedReadResult<T> =
   | { status: 'ok'; data: T }
   | { status: 'unauthorized' | 'forbidden' | 'not_found' };

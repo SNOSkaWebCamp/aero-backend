@@ -2,18 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, matchPath, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../ui/Button';
 import { Popover } from '../ui/Popover';
-import type { UserRole } from '../../api/types';
+import { roleLabels } from '../../api/types';
 import brand from '../../assets/aero-brand.svg';
 import { useAuth } from '../../hooks/useAuth';
 import { paths } from '../../routes';
 
 const mainContentId = 'main-content';
-const roleLabels: Record<UserRole, string> = {
-  renter: 'Арендатор',
-  owner: 'Владелец',
-  admin: 'Администратор',
-};
-
 export function AppLayout() {
   const { session, sessionStatus, retrySession, logout } = useAuth();
   const location = useLocation();
@@ -58,6 +52,9 @@ export function AppLayout() {
                 <NavLink to={paths.ownerRequests} className="inline-flex"><span className="md:hidden">Заявки</span><span className="hidden md:inline">Входящие заявки</span></NavLink>
                 <NavLink to={paths.ownerEquipment} className="inline-flex"><span className="md:hidden">Объявления</span><span className="hidden md:inline">Мои объявления</span></NavLink>
               </>
+            )}
+            {sessionStatus === 'ready' && session?.role === 'admin' && (
+              <NavLink to={paths.admin} className="inline-flex">Админ-панель</NavLink>
             )}
           </div>
           {sessionStatus === 'ready' && session && (
