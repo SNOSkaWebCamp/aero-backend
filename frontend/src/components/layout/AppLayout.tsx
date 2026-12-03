@@ -65,7 +65,7 @@ export function AppLayout() {
               <Button variant="inverse" popoverTarget="account-panel" className="ml-auto min-w-[101px] md:text-[15px]">
                 Аккаунт
               </Button>
-              <Popover id="account-panel" aria-label="Аккаунт" role="group" className="text-center [&:popover-open]:grid gap-2 min-w-32 max-w-[min(16rem,calc(100vw-2rem))]">
+              <Popover id="account-panel" aria-label="Аккаунт" role="group" className="text-center [&:popover-open]:grid gap-3 min-w-32 max-w-[min(16rem,calc(100vw-2rem))]">
                 <p className="text-sm font-semibold wrap-anywhere text-navy">{session.name}</p>
                 <span className="justify-self-center rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-navy">
                   {roleLabels[session.role]}

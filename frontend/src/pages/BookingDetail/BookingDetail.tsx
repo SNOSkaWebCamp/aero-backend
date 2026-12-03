@@ -48,7 +48,7 @@ export function BookingDetailsContent({ booking, decision, owner, renter }: {
   const canCancel = owner ? booking.status === 'confirmed'
     : renter && (booking.status === 'sent' || booking.status === 'confirmed');
   const cancelButton = canCancel && (
-    <Button variant="outline"
+    <Button
       disabled={decision.pending !== null} aria-busy={decision.pending === booking.id}
       onClick={() => decision.decide(booking.id, {
         to_status: 'cancelled',

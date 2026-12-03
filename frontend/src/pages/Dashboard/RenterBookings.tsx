@@ -43,7 +43,7 @@ function StatusFilterContent({ titleId, filter, mobile, onSelect, onClose }: {
           </Button>
         ))}
       </div>
-      <Button variant="secondary" className="mt-3" onClick={onClose}>
+      <Button className="mt-3" onClick={onClose}>
         Закрыть
       </Button>
     </>
