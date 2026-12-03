@@ -1,4 +1,5 @@
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -63,9 +64,9 @@ def create_booking(
 
 @router.get("", response_model=list[BookingRead])
 def list_bookings(
-    booking_status: str | None = Query(default=None, alias="status"),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: Annotated[User, Depends(require_roles("renter", "owner", "admin"))],
+    db: Annotated[Session, Depends(get_db)],
+    booking_status: Annotated[str | None, Query(alias="status")] = None,
 ):
     stmt = select(Booking).options(selectinload(Booking.status_history))
     role_name = current_user.role.role_name
@@ -118,4 +119,5 @@ def change_booking_status(
         deposit_resolution=data.deposit_resolution,
     )
     db.commit()
+    db.expire(booking, ["status_history"])
     return _get_booking_with_access(db, booking.id, current_user)

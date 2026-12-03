@@ -5,10 +5,12 @@ from uuid import uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import get_db
 from app.main import app
+from app.schemas.user import UserCreate
+from create_admin import create_admin
 
 test_database_url = os.environ.get("TEST_DATABASE_URL")
 pytestmark = [
@@ -26,29 +28,35 @@ def anyio_backend():
 
 
 @pytest.fixture
-async def client() -> AsyncIterator[AsyncClient]:
+def db_session_factory() -> Iterator[sessionmaker[Session]]:
     engine = create_engine(test_database_url)
     try:
         with engine.connect() as connection:
             transaction = connection.begin()
-
-            async def test_db() -> Iterator[Session]:
-                with Session(
-                    bind=connection, join_transaction_mode="create_savepoint"
-                ) as session:
-                    yield session
-
-            app.dependency_overrides[get_db] = test_db
             try:
-                async with AsyncClient(
-                    transport=ASGITransport(app=app), base_url="http://test"
-                ) as test_client:
-                    yield test_client
+                yield sessionmaker(
+                    bind=connection, join_transaction_mode="create_savepoint"
+                )
             finally:
-                app.dependency_overrides.pop(get_db, None)
                 transaction.rollback()
     finally:
         engine.dispose()
+
+
+@pytest.fixture
+async def client(db_session_factory: sessionmaker[Session]) -> AsyncIterator[AsyncClient]:
+    async def test_db() -> AsyncIterator[Session]:
+        with db_session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = test_db
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
 
 
 def new_account(role: str) -> dict[str, str]:
@@ -122,3 +130,45 @@ async def test_rejects_invalid_registration_and_unauthorized_requests(
         me = await client.get("/auth/me", headers=headers)
         assert me.status_code == 401
         assert me.headers["WWW-Authenticate"] == "Bearer"
+
+
+async def test_provisioned_admin_can_sign_in(
+    client: AsyncClient, db_session_factory: sessionmaker[Session],
+):
+    data = UserCreate.model_validate(new_account("admin"))
+    with db_session_factory() as db:
+        admin = create_admin(db, data)
+        assert admin.password_hash != data.password
+
+    login = await client.post(
+        "/auth/login", json={"email": data.email, "password": data.password}
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    profile = await client.get("/auth/me", headers=headers)
+    assert profile.status_code == 200
+    assert profile.json()["role"]["role_name"] == "admin"
+    assert (await client.get("/bookings", headers=headers)).status_code == 200
+    assert (await client.get("/owner/requests", headers=headers)).status_code == 403
+
+
+async def test_admin_requires_provisioning_and_rejects_existing_account(
+    client: AsyncClient, db_session_factory: sessionmaker[Session],
+):
+    data = new_account("admin")
+    public = await client.post("/auth/register", json=data)
+    assert public.status_code == 422
+
+    owner = await client.post("/auth/register", json={**data, "role": "owner"})
+    assert owner.status_code == 201
+    with db_session_factory() as db, pytest.raises(ValueError, match="уже существует"):
+        create_admin(db, UserCreate.model_validate(data))
+
+    login = await client.post(
+        "/auth/login", json={"email": data["email"], "password": data["password"]}
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    profile = await client.get("/auth/me", headers=headers)
+    assert profile.status_code == 200
+    assert profile.json()["role"]["role_name"] == "owner"
