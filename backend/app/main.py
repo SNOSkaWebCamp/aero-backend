@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import auth, bookings, equipment, images
+from app.api import admin, auth, bookings, equipment, images
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.services.booking_service import expire_stale_bookings
@@ -57,6 +57,7 @@ app.include_router(images.router)
 app.include_router(bookings.router)
 app.include_router(bookings.owner_router)
 app.include_router(categories_router)
+app.include_router(admin.router)
 
 @app.get("/health")
 def health():
