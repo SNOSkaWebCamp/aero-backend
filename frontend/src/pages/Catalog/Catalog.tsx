@@ -171,6 +171,10 @@ export function Catalog() {
                 const href = generatePath(paths.equipment, { id: item.id }) + bookingDates;
                 return (
                   <li key={item.id} className={`${cardFrame} wrap-anywhere`}>
+                    {item.images?.[0] && (
+                      <img src={item.images[0].url} alt="" loading="lazy"
+                        className="aspect-[4/3] w-full rounded-control bg-muted object-cover" />
+                    )}
                     <div className="grow">
                       <Link to={href} className="block rounded-sm text-navy no-underline hover:underline">
                         <h3 className="font-semibold">{item.title}</h3>

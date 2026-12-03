@@ -1,13 +1,13 @@
 import { dateTime, rentalDays } from '../dates';
 import { isBookingStatus, isCategoryId, type BookingDetail, type BookingHistoryEntry, type BookingReadResult, type BookingSummary } from './types';
-import { AuthError, type AuthClient, type AuthField, type BookingCreate, type BookingReceipt, type BookingResult, type BusyDateRange, type Category, type Credentials, type Equipment, type EquipmentPage, type EquipmentInput, type Session } from './types';
+import { AuthError, type AuthClient, type AuthField, type BookingCreate, type BookingReceipt, type BookingResult, type BusyDateRange, type Category, type Credentials, type Equipment, type EquipmentImage, type EquipmentPage, type EquipmentInput, type Session } from './types';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const tokenKey = 'aero.accessToken';
 
-async function request(path: string, init?: RequestInit): Promise<Response> {
+async function request(path: string, init?: RequestInit, timeoutMs = 10000): Promise<Response> {
   try {
-    const timeout = AbortSignal.timeout(10000);
+    const timeout = AbortSignal.timeout(timeoutMs);
     return await fetch(apiBase + path, {
       ...init,
       signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
@@ -119,13 +119,20 @@ function isMoney(value: unknown): value is string {
   return typeof value === 'string' && /^\d+(\.\d{1,2})?$/.test(value) && Number.isFinite(Number(value));
 }
 
+function isEquipmentImage(value: unknown): value is EquipmentImage {
+  return isRecord(value) && typeof value.id === 'string' &&
+    typeof value.url === 'string' && /^\/uploads\/equipment\/[a-z\d_-]+\.(jpg|png|webp)$/i.test(value.url) &&
+    typeof value.position === 'number' && Number.isSafeInteger(value.position) && value.position >= 0;
+}
+
 function isEquipment(value: unknown): value is Equipment {
   return isRecord(value) && typeof value.id === 'string' && typeof value.owner_id === 'string' &&
     (value.owner_name == null || typeof value.owner_name === 'string') &&
     isCategoryId(value.category_id) && typeof value.title === 'string' &&
     (value.description === null || typeof value.description === 'string') &&
     isMoney(value.price_per_day) && isMoney(value.deposit) &&
-    typeof value.is_active === 'boolean' && typeof value.created_at === 'string';
+    typeof value.is_active === 'boolean' && typeof value.created_at === 'string' &&
+    (value.images === undefined || (Array.isArray(value.images) && value.images.every(isEquipmentImage)));
 }
 
 function isCategory(value: unknown): value is Category {
@@ -188,7 +195,6 @@ type BookingDecision =
   | { to_status: 'dispute'; comment: string }
   | { to_status: 'cancelled'; cancel_reason: 'rejected_by_owner' | 'cancelled_by_renter' | 'cancelled_by_owner' };
 
-// shortcut: confirm the path and rejection codes when the booking router is published.
 export const bookingClient = {
   list(status: string, signal: AbortSignal) {
     const filter = isBookingStatus(status) ? status : null;
@@ -211,7 +217,6 @@ export const bookingClient = {
     const token = sessionStorage.getItem(tokenKey);
     if (!token) return 'unauthorized';
 
-    // shortcut: align the status route and conflict response when the booking router is published.
     const response = await request(`/bookings/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -258,7 +263,6 @@ async function getCatalogJson(path: string, signal: AbortSignal): Promise<unknow
   return readJson(response);
 }
 
-// shortcut: routes and response envelopes are provisional until the catalog router is published.
 export const catalogClient = {
   async detail(id: string, signal: AbortSignal): Promise<Equipment | null> {
     const response = await request(`/equipment/${encodeURIComponent(id)}`, { signal });
@@ -301,7 +305,6 @@ export class EquipmentWriteError extends Error {
   }
 }
 
-// shortcut: confirm owner routes, list envelope and error codes when the equipment router is published.
 export const ownerEquipmentClient = {
   list(ownerId: string, signal: AbortSignal) {
     return readAuthorized(ownerEquipmentPath, signal, (body): body is Equipment[] =>
@@ -322,5 +325,33 @@ export const ownerEquipmentClient = {
       body: JSON.stringify(input),
     });
     if (!response.ok) throw new EquipmentWriteError(response.status);
+    if (id !== null) return id;
+    const listing = await readJson(response);
+    if (!isEquipment(listing) || !listing.id) throw new EquipmentWriteError(0);
+    return listing.id;
+  },
+  async uploadImage(id: string, file: File): Promise<EquipmentImage> {
+    const token = sessionStorage.getItem(tokenKey);
+    if (!token) throw new EquipmentWriteError(401);
+    const body = new FormData();
+    body.append('file', file);
+    const response = await request(`/equipment/${encodeURIComponent(id)}/images`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token },
+      body,
+    }, 60000);
+    if (!response.ok) throw new EquipmentWriteError(response.status);
+    const image = await readJson(response);
+    if (!isEquipmentImage(image)) throw new EquipmentWriteError(0);
+    return image;
+  },
+  async deleteImage(id: string, imageId: string): Promise<void> {
+    const token = sessionStorage.getItem(tokenKey);
+    if (!token) throw new EquipmentWriteError(401);
+    const response = await request(`/equipment/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    if (!response.ok && response.status !== 404) throw new EquipmentWriteError(response.status);
   },
 };

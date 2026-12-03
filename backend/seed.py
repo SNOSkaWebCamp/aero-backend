@@ -1,11 +1,7 @@
-import struct
-import urllib.request
 import uuid
-import zlib
-from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -13,165 +9,42 @@ from app.core.db import SessionLocal
 from app.core.security import hash_password
 from app.models.equipment import Category, Equipment
 from app.models.equipment_image import EquipmentImage
-from app.models.user import User
 from app.models.roles import Role
+from app.models.user import User
+from seed_catalog import EQUIPMENT_ITEMS, OWNER_ONE, OWNER_TWO, SeedEquipment
 
 IMAGE_DIR = Path(settings.upload_dir) / "equipment"
+SEED_IMAGE_DIR = Path(__file__).with_name("seed_images")
+SEED_LOCK_KEY = 0x4145524F
 
 USERS = [
-    ("owner1@aero.ru", "Test1234!", "Алексей Владельцев", "owner"),
-    ("owner2@aero.ru", "Test1234!", "Дмитрий Строев", "owner"),
+    (OWNER_ONE, "Test1234!", "Алексей Владельцев", "owner"),
+    (OWNER_TWO, "Test1234!", "Дмитрий Строев", "owner"),
     ("renter@aero.ru", "Test1234!", "Иван Арендаторов", "renter"),
     ("admin@aero.ru", "Test1234!", "Администратор Системы", "admin"),
 ]
 
-CATEGORIES = [
-    "Электроинструмент",
-    "Строительное оборудование",
-    "Садовая техника",
-    "Фото и видео",
-    "Туризм и кемпинг",
-]
 
-EQUIPMENT_ITEMS = [
-    {
-        "owner_email": "owner1@aero.local",
-        "category_name": "Электроинструмент",
-        "title": "Перфоратор Bosch GBH 2-26 DRE",
-        "description": "Надёжный перфоратор SDS-plus, 800 Вт, 3 режима работы. В комплекте кейс и набор буров.",
-        "price_per_day": Decimal("900.00"),
-        "deposit": Decimal("3000.00"),
-        "images": [
-            ("seed_bosch_drill_1", "https://picsum.photos/seed/bosch-drill-1/800/600", (52, 118, 189)),
-            ("seed_bosch_drill_2", "https://picsum.photos/seed/bosch-drill-2/800/600", (38, 92, 150)),
-        ],
-    },
-    {
-        "owner_email": "owner1@aero.local",
-        "category_name": "Электроинструмент",
-        "title": "Шуруповёрт Makita DDF484 (2 АКБ)",
-        "description": "Бесщёточный аккумуляторный шуруповёрт 18В, два аккумулятора 5 Ач и быстрая зарядка.",
-        "price_per_day": Decimal("650.00"),
-        "deposit": Decimal("2500.00"),
-        "images": [
-            ("seed_makita_driver_1", "https://picsum.photos/seed/makita-driver-1/800/600", (0, 148, 162)),
-        ],
-    },
-    {
-        "owner_email": "owner1@aero.local",
-        "category_name": "Строительное оборудование",
-        "title": "Виброплита Champion PC9045F",
-        "description": "Бензиновая виброплита 90 кг для уплотнения песка, щебня и тротуарной плитки.",
-        "price_per_day": Decimal("2200.00"),
-        "deposit": Decimal("8000.00"),
-        "images": [
-            ("seed_compactor_1", "https://picsum.photos/seed/compactor-1/800/600", (214, 158, 46)),
-            ("seed_compactor_2", "https://picsum.photos/seed/compactor-2/800/600", (180, 125, 32)),
-        ],
-    },
-    {
-        "owner_email": "owner2@aero.local",
-        "category_name": "Строительное оборудование",
-        "title": "Бензогенератор Hyundai HHY 3050F",
-        "description": "Генератор 3 кВт, 220В, бак 15 л — хватает на 12 часов работы на объекте.",
-        "price_per_day": Decimal("1800.00"),
-        "deposit": Decimal("7000.00"),
-        "images": [
-            ("seed_generator_1", "https://picsum.photos/seed/generator-1/800/600", (64, 93, 148)),
-        ],
-    },
-    {
-        "owner_email": "owner2@aero.local",
-        "category_name": "Садовая техника",
-        "title": "Мотоблок Нева МБ2-КС",
-        "description": "Бензиновый мотоблок с фрезами для вспашки участка. Перед выдачей заправлен.",
-        "price_per_day": Decimal("1900.00"),
-        "deposit": Decimal("6000.00"),
-        "images": [
-            ("seed_tiller_1", "https://picsum.photos/seed/tiller-1/800/600", (56, 142, 60)),
-        ],
-    },
-    {
-        "owner_email": "owner2@aero.local",
-        "category_name": "Фото и видео",
-        "title": "Камера Sony A7 IV + 24-70mm f/2.8",
-        "description": "Полнокадровая беззеркалка для фото и видео 4K 60fps. В комплекте 2 батареи и карта 128 ГБ.",
-        "price_per_day": Decimal("4500.00"),
-        "deposit": Decimal("15000.00"),
-        "images": [
-            ("seed_sony_cam_1", "https://picsum.photos/seed/sony-cam-1/800/600", (45, 45, 52)),
-            ("seed_sony_cam_2", "https://picsum.photos/seed/sony-cam-2/800/600", (72, 72, 82)),
-        ],
-    },
-    {
-        "owner_email": "owner1@aero.local",
-        "category_name": "Туризм и кемпинг",
-        "title": "Палатка 4-местная Tramp Lair 4",
-        "description": "Двухслойная кемпинговая палатка с большим тамбуром и защитой от дождя 6000 мм.",
-        "price_per_day": Decimal("1100.00"),
-        "deposit": Decimal("4000.00"),
-        "images": [
-            ("seed_tent_1", "https://picsum.photos/seed/tent-1/800/600", (196, 86, 48)),
-        ],
-    },
-]
+def seed_filename(stem: str) -> str:
+    return f"seed_catalog_{stem}.webp"
 
 
-def _detect_extension(data: bytes) -> str | None:
-    if data.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    return None
-
-
-def _make_placeholder_png(
-    color: tuple[int, int, int], width: int = 800, height: int = 600
-) -> bytes:
-    def chunk(chunk_type: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
-
-    raw_row = b"\x00" + bytes(color) * width
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", ihdr)
-        + chunk(b"IDAT", zlib.compress(raw_row * height, level=9))
-        + chunk(b"IEND", b"")
-    )
-
-
-def ensure_image_file(
-    stem: str, source_url: str, fallback_color: tuple[int, int, int]
-) -> str:
+def install_seed_images() -> None:
+    stems = dict.fromkeys(stem for item in EQUIPMENT_ITEMS for stem in item.photos)
+    assets = {stem: (SEED_IMAGE_DIR / f"{stem}.webp").read_bytes() for stem in stems}
     IMAGE_DIR.mkdir(parents=True, exist_ok=True)
-    for ext in ("jpg", "png", "webp"):
-        existing = IMAGE_DIR / f"{stem}.{ext}"
-        if existing.exists() and existing.stat().st_size > 0:
-            return existing.name
 
-    try:
-        req = urllib.request.Request(source_url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            data = resp.read()
-        ext = _detect_extension(data)
-        if ext:
-            filename = f"{stem}.{ext}"
-            (IMAGE_DIR / filename).write_bytes(data)
-            return filename
-    except Exception:
-        pass
-
-    filename = f"{stem}.png"
-    (IMAGE_DIR / filename).write_bytes(_make_placeholder_png(fallback_color))
-    return filename
+    for stem, data in assets.items():
+        path = IMAGE_DIR / seed_filename(stem)
+        if path.is_file() and path.read_bytes() == data:
+            continue
+        temporary_path = path.with_suffix(".tmp")
+        temporary_path.write_bytes(data)
+        temporary_path.replace(path)
 
 
 def get_or_create_user(
-        db: Session, email: str, password: str, full_name: str, role_name: str
+    db: Session, email: str, password: str, full_name: str, role_name: str
 ) -> User:
     user = db.scalar(select(User).where(User.email == email))
     if user:
@@ -197,67 +70,88 @@ def get_or_create_category(db: Session, name: str) -> Category:
     category = db.scalar(select(Category).where(Category.name == name))
     if category:
         return category
-    generated_slug = f"cat-{uuid.uuid4().hex[:8]}"
-    category = Category(name=name, slug=generated_slug)  # 👈 Передаем slug
+    category = Category(name=name, slug=f"cat-{uuid.uuid4().hex[:8]}")
     db.add(category)
     db.flush()
     return category
 
+
+def sync_seed_images(db: Session, equipment: Equipment, stems: tuple[str, ...]) -> None:
+    gallery = equipment.images
+    image_count = len(gallery)
+    next_position = max((image.position for image in gallery), default=-1) + 1
+
+    for stem in stems:
+        filename = seed_filename(stem)
+        seed_names = {f"seed_{stem}.{ext}" for ext in ("jpg", "png", "webp")}
+        seed_names.add(filename)
+        matches = [image for image in gallery if image.filename in seed_names]
+        if matches:
+            image, *duplicates = matches
+            image.filename = filename
+            for duplicate in duplicates:
+                db.delete(duplicate)
+            image_count -= len(duplicates)
+        elif image_count < settings.max_images_per_equipment:
+            db.add(
+                EquipmentImage(
+                    equipment_id=equipment.id,
+                    filename=filename,
+                    position=next_position,
+                )
+            )
+            next_position += 1
+            image_count += 1
+
+
 def get_or_create_equipment(
     db: Session,
-    item: dict,
+    item: SeedEquipment,
     users_by_email: dict[str, User],
     categories_by_name: dict[str, Category],
 ) -> Equipment:
-    equipment = db.scalar(select(Equipment).where(Equipment.title == item["title"]))
-    if not equipment:
+    owner_id = users_by_email[item.owner_email].id
+    equipment = db.scalar(
+        select(Equipment)
+        .where(Equipment.owner_id == owner_id, Equipment.title == item.title)
+        .with_for_update()
+    )
+    if equipment is None:
         equipment = Equipment(
-            owner_id=users_by_email[item["owner_email"]].id,
-            category_id=categories_by_name[item["category_name"]].id,
-            title=item["title"],
-            description=item["description"],
-            price_per_day=item["price_per_day"],
-            deposit=item["deposit"],
+            owner_id=owner_id,
+            category_id=categories_by_name[item.category].id,
+            title=item.title,
+            description=item.description,
+            price_per_day=item.price_per_day,
+            deposit=item.deposit,
             is_active=True,
         )
         db.add(equipment)
         db.flush()
 
-    for position, (stem, url, color) in enumerate(item["images"]):
-        filename = ensure_image_file(stem, url, color)
-        exists_img = db.scalar(
-            select(EquipmentImage).where(
-                EquipmentImage.equipment_id == equipment.id,
-                EquipmentImage.filename == filename,
-            )
-        )
-        if not exists_img:
-            db.add(
-                EquipmentImage(
-                    equipment_id=equipment.id,
-                    filename=filename,
-                    position=position,
-                )
-            )
-
+    sync_seed_images(db, equipment, item.photos)
     return equipment
 
 
 def main() -> None:
     with SessionLocal() as db:
+        # Parallel seed runs must not create duplicate users, listings or image rows.
+        db.execute(select(func.pg_advisory_xact_lock(SEED_LOCK_KEY)))
+        install_seed_images()
         users_by_email = {
             email: get_or_create_user(db, email, password, full_name, role)
             for email, password, full_name, role in USERS
         }
+        categories = dict.fromkeys(item.category for item in EQUIPMENT_ITEMS)
         categories_by_name = {
-            name: get_or_create_category(db, name) for name in CATEGORIES
+            name: get_or_create_category(db, name) for name in categories
         }
         for item in EQUIPMENT_ITEMS:
             get_or_create_equipment(db, item, users_by_email, categories_by_name)
 
         db.commit()
 
-    print(f"Seed завершён. Файлы картинок в: {IMAGE_DIR.resolve()}")
+    print(f"Seed завершён: {len(EQUIPMENT_ITEMS)} объявлений, {len(categories)} категорий.")
     print("Тестовые аккаунты (пароль для всех: Test1234!):")
     for email, _, _, role in USERS:
         print(f"  [{role}] {email}")

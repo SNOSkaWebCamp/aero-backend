@@ -1,3 +1,4 @@
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -46,12 +47,15 @@ app.add_middleware(
 
 upload_path = Path(settings.upload_dir)
 upload_path.mkdir(parents=True, exist_ok=True)
+mimetypes.add_type("image/webp", ".webp")
 app.mount("/uploads", StaticFiles(directory=upload_path), name="uploads")
 
 app.include_router(auth.router)
 app.include_router(equipment.router)
+app.include_router(equipment.owner_router)
 app.include_router(images.router)
 app.include_router(bookings.router)
+app.include_router(bookings.owner_router)
 app.include_router(categories_router)
 
 @app.get("/health")

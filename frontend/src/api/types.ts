@@ -51,6 +51,12 @@ export interface Category {
   slug: string;
 }
 
+export interface EquipmentImage {
+  id: string;
+  url: string;
+  position: number;
+}
+
 export interface Equipment {
   id: string;
   owner_id: string;
@@ -62,6 +68,7 @@ export interface Equipment {
   deposit: string;
   is_active: boolean;
   created_at: string;
+  images?: EquipmentImage[];
 }
 
 export type EquipmentInput = Pick<Equipment, 'category_id' | 'title' | 'description' | 'price_per_day' | 'deposit'>;
