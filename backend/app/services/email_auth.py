@@ -12,9 +12,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.auth_challenge import AuthChallenge, AuthSendLimit
+from app.models.auth_session import AuthSession
 from app.models.user import User
 from app.schemas.user import AuthChallengeRead
 from app.services import mailer
+from app.services.auth_sessions import create_session
 
 CODE_TTL = timedelta(minutes=5)
 CHALLENGE_TTL = timedelta(minutes=30)
@@ -111,7 +113,7 @@ def resend_code(db: Session, challenge_id: uuid.UUID, ip: str) -> AuthChallengeR
     return _send_code(db, challenge, ip)
 
 
-def verify_code(db: Session, challenge_id: uuid.UUID, code: str) -> uuid.UUID:
+def verify_code(db: Session, challenge_id: uuid.UUID, code: str) -> AuthSession:
     challenge = _locked_challenge(db, challenge_id)
     now = datetime.now(UTC)
     if challenge.expires_at <= now:
@@ -139,6 +141,7 @@ def verify_code(db: Session, challenge_id: uuid.UUID, code: str) -> uuid.UUID:
 
     challenge.consumed_at = now
     challenge.password_hash = None
+    session = create_session(db, user)
     try:
         db.commit()
     except IntegrityError as error:
@@ -149,11 +152,12 @@ def verify_code(db: Session, challenge_id: uuid.UUID, code: str) -> uuid.UUID:
             raise HTTPException(status.HTTP_409_CONFLICT, EMAIL_TAKEN) from error
         raise
 
-    return user.id
+    return session
 
 
-def cleanup_verification(db: Session) -> None:
+def cleanup_auth_records(db: Session) -> None:
     now = datetime.now(UTC)
     db.execute(delete(AuthChallenge).where(AuthChallenge.created_at <= now - CHALLENGE_TTL))
     db.execute(delete(AuthSendLimit).where(AuthSendLimit.window_started_at <= now - SEND_WINDOW))
+    db.execute(delete(AuthSession).where(AuthSession.expires_at <= now))
     db.commit()

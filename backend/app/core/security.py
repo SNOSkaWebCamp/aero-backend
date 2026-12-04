@@ -1,4 +1,5 @@
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 import jwt
@@ -22,22 +23,35 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user_id: UUID) -> str:
-    expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
-    payload = {"sub": str(user_id), "exp": expire, "kind": "email_session"}
+@dataclass(frozen=True)
+class SessionClaims:
+    user_id: UUID
+    session_id: UUID
+
+
+def create_access_token(user_id: UUID, session_id: UUID, expires_at: datetime) -> str:
+    payload = {
+        "sub": str(user_id),
+        "jti": str(session_id),
+        "exp": expires_at,
+        "kind": "email_session",
+    }
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
 
-def decode_access_token(token: str) -> UUID | None:
+def decode_access_token(token: str) -> SessionClaims | None:
     try:
         payload = jwt.decode(
             token,
             settings.secret_key,
             algorithms=[settings.algorithm],
-            options={"require": ["sub", "exp", "kind"]},
+            options={"require": ["sub", "jti", "exp", "kind"]},
         )
         if payload["kind"] != "email_session":
             return None
-        return UUID(payload["sub"])
+        user_id, session_id = payload["sub"], payload["jti"]
+        if not isinstance(user_id, str) or not isinstance(session_id, str):
+            return None
+        return SessionClaims(UUID(user_id), UUID(session_id))
     except (jwt.InvalidTokenError, ValueError):
         return None

@@ -5,10 +5,13 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.security import SESSION_COOKIE
+from app.core.config import settings
+from app.core.security import SESSION_COOKIE, decode_access_token
 from app.models.auth_challenge import AuthChallenge
+from app.models.auth_session import AuthSession
 from app.schemas.user import UserCreate
 from app.services import mailer
+from app.services.email_auth import cleanup_auth_records
 from create_admin import create_admin
 
 pytestmark = pytest.mark.anyio
@@ -51,6 +54,7 @@ async def confirm(client: AsyncClient, challenge_id: str, code: str) -> None:
     cookie = response.headers["set-cookie"]
     assert cookie.startswith(SESSION_COOKIE + "=")
     assert "HttpOnly" in cookie and "SameSite=lax" in cookie
+    assert ("; Secure" in cookie) is settings.session_cookie_secure
 
 
 @pytest.mark.parametrize("role", ["renter", "owner"])
@@ -85,6 +89,70 @@ async def test_register_verify_login_and_logout(client: AsyncClient, codes: dict
     assert (await client.get("/auth/me")).status_code == 401
     await confirm(client, challenge_id, codes[data["email"]])
     assert (await client.get("/auth/me")).json() == profile
+
+
+async def test_logout_revokes_only_the_current_session(
+    client: AsyncClient, codes: dict[str, str], monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "session_cookie_secure", True)
+    account = new_account("renter")
+    email = account["email"]
+    registration = await client.post("/auth/register", json=account)
+    await confirm(client, registration.json()["challenge_id"], codes[email])
+    first_token = client.cookies.get(SESSION_COOKIE)
+
+    challenge = await start_login(client, account)
+    await confirm(client, challenge, codes[email])
+    second_token = client.cookies.get(SESSION_COOKIE)
+    assert first_token and second_token and first_token != second_token
+
+    logged_out = await client.post("/auth/logout")
+    assert logged_out.status_code == 204
+    assert "; Secure" in logged_out.headers["set-cookie"]
+    assert client.cookies.get(SESSION_COOKIE) is None
+
+    revoked_cookie = {"Cookie": f"{SESSION_COOKIE}={second_token}"}
+    assert (await client.get("/auth/me", headers=revoked_cookie)).status_code == 401
+    assert (await client.post("/auth/logout", headers=revoked_cookie)).status_code == 204
+    other_session = await client.get(
+        "/auth/me", headers={"Cookie": f"{SESSION_COOKIE}={first_token}"}
+    )
+    assert other_session.status_code == 200
+    assert other_session.json()["email"] == email
+
+
+async def test_local_http_remains_available_with_an_explicit_cookie_override(
+    client: AsyncClient, codes: dict[str, str], monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(settings, "session_cookie_secure", False)
+    client.base_url = "http://test"
+    account = new_account("owner")
+    registration = await client.post("/auth/register", json=account)
+    await confirm(client, registration.json()["challenge_id"], codes[account["email"]])
+    assert (await client.get("/auth/me")).status_code == 200
+
+
+async def test_expired_session_is_rejected_and_cleaned(
+    client: AsyncClient, codes: dict[str, str], db_session_factory: sessionmaker[Session],
+):
+    account = new_account("renter")
+    registration = await client.post("/auth/register", json=account)
+    await confirm(client, registration.json()["challenge_id"], codes[account["email"]])
+    token = client.cookies.get(SESSION_COOKIE)
+    assert token is not None
+    claims = decode_access_token(token)
+    assert claims is not None
+
+    with db_session_factory() as db:
+        session = db.get(AuthSession, claims.session_id)
+        assert session is not None
+        session.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        db.commit()
+
+    assert (await client.get("/auth/me")).status_code == 401
+    with db_session_factory() as db:
+        cleanup_auth_records(db)
+        assert db.get(AuthSession, claims.session_id) is None
 
 
 async def test_resend_rotates_code_and_preserves_attempts(

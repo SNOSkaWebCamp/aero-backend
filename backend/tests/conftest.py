@@ -49,7 +49,7 @@ async def client(db_session_factory: sessionmaker[Session]) -> AsyncIterator[Asy
     try:
         async with AsyncClient(
             transport=ASGITransport(app=app),
-            base_url="http://test",
+            base_url="https://test",
             headers={"X-Aero-Request": "1"},
         ) as test_client:
             yield test_client

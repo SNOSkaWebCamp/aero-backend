@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -15,6 +15,7 @@ from app.models.equipment import Equipment
 from app.models.roles import Role
 from app.models.user import User
 from app.schemas.booking import BookingCreate
+from app.services.auth_sessions import create_session
 from app.services.booking_service import change_status, create_booking
 
 pytestmark = pytest.mark.anyio
@@ -24,6 +25,7 @@ pytestmark = pytest.mark.anyio
 class BookingCase:
     id: UUID
     users: dict[str, UUID]
+    tokens: dict[str, str] = field(repr=False)
 
     @property
     def path(self) -> str:
@@ -59,13 +61,22 @@ def booking_case(db_session_factory: sessionmaker[Session]) -> BookingCase:
             BookingCreate(equipment_id=equipment.id, start_date=day, end_date=day),
             users["renter"],
         )
-        case = BookingCase(booking.id, {name: user.id for name, user in users.items()})
+        sessions = {name: create_session(db, user) for name, user in users.items()}
+        db.flush()
+        case = BookingCase(
+            id=booking.id,
+            users={name: user.id for name, user in users.items()},
+            tokens={
+                name: create_access_token(session.user_id, session.id, session.expires_at)
+                for name, session in sessions.items()
+            },
+        )
         db.commit()
         return case
 
 
-def sign_in_as(client: AsyncClient, user_id: UUID) -> None:
-    client.cookies.set(SESSION_COOKIE, create_access_token(user_id))
+def sign_in_as(client: AsyncClient, booking_case: BookingCase, role: str) -> None:
+    client.cookies.set(SESSION_COOKIE, booking_case.tokens[role])
 
 
 @pytest.mark.parametrize("method", ["POST", "PATCH"])
@@ -83,7 +94,7 @@ async def test_role_change_does_not_change_booking_side(
     next_status: str,
 ):
     user_id = booking_case.users[side]
-    sign_in_as(client, user_id)
+    sign_in_as(client, booking_case, side)
     original = await client.get(booking_case.path)
     assert original.status_code == 200
     before = original.json()
@@ -115,7 +126,7 @@ async def test_owner_renter_and_admin_keep_their_allowed_transitions(
     client: AsyncClient, booking_case: BookingCase, method: str
 ):
     status_path = f"{booking_case.path}/status"
-    sign_in_as(client, booking_case.users["admin"])
+    sign_in_as(client, booking_case, "admin")
     denied = await client.request(method, status_path, json={"to_status": "confirmed"})
     assert denied.status_code == 409
 
@@ -135,7 +146,7 @@ async def test_owner_renter_and_admin_keep_their_allowed_transitions(
     ]
     for role, payload, deposit_status in steps:
         user_id = booking_case.users[role]
-        sign_in_as(client, user_id)
+        sign_in_as(client, booking_case, role)
         response = await client.request(method, status_path, json=payload)
         assert response.status_code == 200
         data = response.json()
@@ -153,7 +164,7 @@ async def test_owner_renter_and_admin_keep_their_allowed_transitions(
 async def test_booking_participant_can_cancel_on_their_own_side(
     client: AsyncClient, booking_case: BookingCase, side: str, reason: str
 ):
-    sign_in_as(client, booking_case.users[side])
+    sign_in_as(client, booking_case, side)
     response = await client.patch(
         f"{booking_case.path}/status", json={"to_status": "cancelled"}
     )
