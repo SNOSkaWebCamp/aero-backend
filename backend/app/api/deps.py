@@ -3,12 +3,13 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import APIKeyCookie
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.security import SESSION_COOKIE, decode_access_token
+from app.models.auth_session import AuthSession
 from app.models.user import User
 
 session_cookie = APIKeyCookie(name=SESSION_COOKIE, auto_error=False)
@@ -42,15 +43,25 @@ def get_current_user(
 ) -> User:
     if token is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Требуется авторизация")
-    user_id = decode_access_token(token)
-    if user_id is None:
+    claims = decode_access_token(token)
+    if claims is None:
         raise _session_error("Недействительная или просроченная сессия")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         require_frontend_request(request)
 
-    user = db.scalar(select(User).options(joinedload(User.role)).where(User.id == user_id))
+    user = db.scalar(
+        select(User)
+        .join(AuthSession, AuthSession.user_id == User.id)
+        .options(joinedload(User.role))
+        .where(
+            User.id == claims.user_id,
+            AuthSession.id == claims.session_id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > func.now(),
+        )
+    )
     if user is None:
-        raise _session_error("Пользователь не найден")
+        raise _session_error("Недействительная или просроченная сессия")
     return user
 
 

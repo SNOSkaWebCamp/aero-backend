@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     secret_key: str
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 1440
-    session_cookie_secure: bool = False
+    session_cookie_secure: bool = True
     smtp_host: str = "mailpit"
     smtp_port: int = 1025
     smtp_security: Literal["none", "ssl", "starttls"] = "none"

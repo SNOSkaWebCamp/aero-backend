@@ -8,12 +8,14 @@ from app.api.deps import (
     clear_session_cookie,
     get_current_user,
     require_frontend_request,
+    session_cookie,
 )
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.security import (
     SESSION_COOKIE,
     create_access_token,
+    decode_access_token,
     hash_password,
     verify_password,
 )
@@ -28,7 +30,7 @@ from app.schemas.user import (
     UserRead,
     UserRegister,
 )
-from app.services import email_auth
+from app.services import auth_sessions, email_auth
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 Db = Annotated[Session, Depends(get_db)]
@@ -74,10 +76,10 @@ def resend(data: AuthChallengeRequest, request: Request, db: Db) -> AuthChalleng
     dependencies=[Depends(require_frontend_request)],
 )
 def verify(data: AuthVerify, response: Response, db: Db) -> None:
-    user_id = email_auth.verify_code(db, data.challenge_id, data.code)
+    session = email_auth.verify_code(db, data.challenge_id, data.code)
     response.set_cookie(
         SESSION_COOKIE,
-        create_access_token(user_id),
+        create_access_token(session.user_id, session.id, session.expires_at),
         httponly=True,
         secure=settings.session_cookie_secure,
         samesite="lax",
@@ -90,8 +92,16 @@ def verify(data: AuthVerify, response: Response, db: Db) -> None:
     "/logout", status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_frontend_request)],
 )
-def logout(response: Response) -> None:
+def logout(
+    response: Response,
+    token: Annotated[str | None, Depends(session_cookie)],
+    db: Db,
+) -> None:
+    claims = decode_access_token(token) if token else None
+    if claims is not None:
+        auth_sessions.revoke_session(db, claims)
     clear_session_cookie(response)
+    response.headers["Cache-Control"] = "no-store"
 
 
 @router.get("/me", response_model=UserRead)

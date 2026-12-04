@@ -11,7 +11,7 @@ from app.api import admin, auth, bookings, equipment, images
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.services.booking_service import expire_stale_bookings
-from app.services.email_auth import cleanup_verification
+from app.services.email_auth import cleanup_auth_records
 from app.api.categories import router as categories_router
 
 
@@ -20,16 +20,16 @@ def run_expire_stale_bookings() -> None:
         expire_stale_bookings(db)
 
 
-def run_cleanup_verification() -> None:
+def run_cleanup_auth_records() -> None:
     with SessionLocal() as db:
-        cleanup_verification(db)
+        cleanup_auth_records(db)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     scheduler = BackgroundScheduler()
     scheduler.add_job(run_expire_stale_bookings, "interval", minutes=5)
-    scheduler.add_job(run_cleanup_verification, "interval", minutes=5)
+    scheduler.add_job(run_cleanup_auth_records, "interval", minutes=5)
     scheduler.start()
     try:
         yield
