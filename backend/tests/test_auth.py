@@ -1,66 +1,17 @@
-import os
-from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine
+from httpx import AsyncClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.db import get_db
 from app.core.security import SESSION_COOKIE
-from app.main import app
 from app.models.auth_challenge import AuthChallenge
 from app.schemas.user import UserCreate
 from app.services import mailer
 from create_admin import create_admin
 
-test_database_url = os.environ.get("TEST_DATABASE_URL")
-pytestmark = [
-    pytest.mark.anyio,
-    pytest.mark.skipif(
-        not test_database_url,
-        reason="Укажите TEST_DATABASE_URL с применёнными миграциями",
-    ),
-]
-
-
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
-
-
-@pytest.fixture
-def db_session_factory() -> Iterator[sessionmaker[Session]]:
-    engine = create_engine(test_database_url)
-    try:
-        with engine.connect() as connection:
-            transaction = connection.begin()
-            try:
-                yield sessionmaker(
-                    bind=connection, join_transaction_mode="create_savepoint"
-                )
-            finally:
-                transaction.rollback()
-    finally:
-        engine.dispose()
-
-
-@pytest.fixture
-async def client(db_session_factory: sessionmaker[Session]) -> AsyncIterator[AsyncClient]:
-    async def test_db() -> AsyncIterator[Session]:
-        with db_session_factory() as session:
-            yield session
-
-    app.dependency_overrides[get_db] = test_db
-    try:
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test", headers={"X-Aero-Request": "1"}
-        ) as test_client:
-            yield test_client
-    finally:
-        app.dependency_overrides.pop(get_db, None)
+pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture

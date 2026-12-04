@@ -117,6 +117,15 @@ def change_status(
     cancel_reason: str | None = None,
     deposit_resolution: str | None = None,
 ) -> Booking:
+    if (
+        (actor_role == "owner" and user_id != booking.equipment.owner_id)
+        or (actor_role == "renter" and user_id != booking.renter_id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Текущая роль не соответствует вашей стороне в заявке",
+        )
+
     from_status = booking.status
     allowed_roles = TRANSITIONS.get((from_status, to_status), set())
     if actor_role not in allowed_roles:
