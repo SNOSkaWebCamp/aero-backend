@@ -41,7 +41,29 @@ services:
       timeout: 10s
       retries: 10
       start_period: 20s
+  kafka-init:
+    image: apache/kafka:4.4.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: [ "/bin/sh", "-ec" ]
+    command:
+      - |
+        /opt/kafka/bin/kafka-topics.sh \
+          --bootstrap-server kafka:29092 \
+          --create \
+          --if-not-exists \
+          --topic booking.events \
+          --partitions 3 \
+          --replication-factor 1
 
+        /opt/kafka/bin/kafka-topics.sh \
+          --bootstrap-server kafka:29092 \
+          --create \
+          --if-not-exists \
+          --topic booking.events.dlq \
+          --partitions 1 \
+          --replication-factor 1
   db:
     image: postgres:16
     environment:
