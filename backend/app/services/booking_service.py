@@ -1,9 +1,3 @@
-from datetime import date
-
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
-from app.models import Booking
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -12,7 +6,8 @@ from sqlalchemy import and_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import settings, Settings
+from app.core.config import settings
+from app.kafka import build_booking_event, publish_booking_event
 from app.models.booking import Booking, BookingStatusHistory
 from app.models.equipment import Equipment
 from app.models.user import User
@@ -202,7 +197,9 @@ def expire_stale_bookings(db: Session) -> int:
     ).all()
 
     expired_bookings = [*stale_sent, *stale_confirmed]
+    expired_events = []
     for booking in expired_bookings:
+        from_status = booking.status
         change_status(
             db=db,
             booking=booking,
@@ -212,8 +209,17 @@ def expire_stale_bookings(db: Session) -> int:
             comment="Автоматическая отмена по истечении срока",
             cancel_reason="expired",
         )
+        expired_events.append(
+            build_booking_event(
+                booking,
+                event_type="booking.status_changed",
+                from_status=from_status,
+            )
+        )
 
     if expired_bookings:
         db.commit()
+        for event in expired_events:
+            publish_booking_event(event)
 
     return len(expired_bookings)

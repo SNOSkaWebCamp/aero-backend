@@ -8,11 +8,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api import admin, auth, bookings, equipment, images
+from app.api.categories import router as categories_router
 from app.core.config import settings
 from app.core.db import SessionLocal
+from app.kafka import close_booking_producer
 from app.services.booking_service import expire_stale_bookings
 from app.services.email_auth import cleanup_auth_records
-from app.api.categories import router as categories_router
 
 
 def run_expire_stale_bookings() -> None:
@@ -35,6 +36,7 @@ async def lifespan(_: FastAPI):
         yield
     finally:
         scheduler.shutdown()
+        close_booking_producer()
 
 
 app = FastAPI(title="Equipment Rental Marketplace API", lifespan=lifespan)

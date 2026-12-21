@@ -43,6 +43,7 @@ services:
       start_period: 20s
   kafka-init:
     image: apache/kafka:4.4.0
+    restart: "no"
     depends_on:
       kafka:
         condition: service_healthy
@@ -80,8 +81,9 @@ services:
       timeout: 3s
       retries: 10
 
-  backend:
+  db-init:
     build: ./backend
+    restart: "no"
     environment:
       AERO_SEED_DEMO: ${AERO_SEED_DEMO:-1}
     env_file:
@@ -92,8 +94,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      - "8000:8000"
     volumes:
       - ./backend:/code
       - /code/.venv
@@ -102,11 +102,33 @@ services:
       - sh
       - -ec
       - |
-        uv run alembic upgrade head
+        alembic upgrade head
         if [ "$$AERO_SEED_DEMO" = "1" ]; then
-          uv run python seed.py
+          python seed.py
         fi
-        exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  backend:
+    build: ./backend
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:29092}
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+    env_file:
+      - path: ./.env
+        required: false
+      - path: ./backend/.env
+        required: false
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/code
+      - /code/.venv
+      - ./backend/uploads:/code/uploads
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 3s
