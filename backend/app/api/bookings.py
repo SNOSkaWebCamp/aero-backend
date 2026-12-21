@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.api.deps import get_current_user, require_roles
 from app.core.db import get_db
+from app.kafka import build_booking_event, publish_booking_event
 from app.models.booking import Booking
 from app.models.equipment import Equipment
 from app.models.user import User
@@ -65,6 +66,7 @@ def create_booking(
 ):
     booking = booking_service.create_booking(db=db, data=data, renter=current_user)
     db.commit()
+    publish_booking_event(build_booking_event(booking, event_type="booking.created"))
     return _get_booking_with_access(db, booking.id, current_user)
 
 
@@ -116,6 +118,7 @@ def change_booking_status(
     db: Session = Depends(get_db),
 ):
     booking = _get_booking_with_access(db, booking_id, current_user, lock=True)
+    from_status = booking.status
     booking_service.change_status(
         db=db,
         booking=booking,
@@ -127,5 +130,12 @@ def change_booking_status(
         deposit_resolution=data.deposit_resolution,
     )
     db.commit()
+    publish_booking_event(
+        build_booking_event(
+            booking,
+            event_type="booking.status_changed",
+            from_status=from_status,
+        )
+    )
     db.expire(booking, ["status_history"])
     return _get_booking_with_access(db, booking.id, current_user)

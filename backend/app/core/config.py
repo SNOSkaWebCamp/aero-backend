@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     mail_from: str = "AERO <no-reply@aero.test>"
     max_rental_days: int = 14
     confirm_ttl_hours: int = 24
+    kafka_enabled: bool = True
     kafka_bootstrap_servers: str = "localhost:9092"
     kafka_booking_topic: str = "booking.events"
     kafka_dlq_topic: str = "booking.events.dlq"
